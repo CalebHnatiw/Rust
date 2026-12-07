@@ -6,7 +6,7 @@ Read this before touching any build. These rules were settled while making Everf
 - A static site of step by step 3D Rust base guides, live at https://calebhnatiw.github.io/Rust/ (GitHub Pages, served from `main`, `.nojekyll` at the root).
 - `index.html` is the home page. Each build is one self-contained page at `builds/<name>/index.html` (three.js model, step strip, manual).
 - To add a build: create `builds/<name>/index.html`, add it to the `BUILDS` list in `index.html` (slug, name, by, tags, steps, frags, stone), and add a line to the README's Builds list.
-- `builds/everfrost/index.html` is the template and reference. Copy its shape code, step system (`SUB`, `W`, `FLR`, `FFR`, `RAMP`, `DEP`), door tags, jump ups, shape map, turret nests and build check. Change the layout, never rebuild what already exists.
+- `builds/everfrost/index.html` holds the engine: shape helpers, step system (`SUB`, `W`, `FLR`, `FFR`, `RAMP`, `DEP`), door tags, jump ups, shape map and build check. Reuse the engine, never rebuild it. Each new base gets its own original layout.
 
 ## Step rules
 - Max 15 building pieces per step. Deployables (doors, boxes, turrets, TCs) don't count toward the 15.
@@ -30,5 +30,5 @@ Read this before touching any build. These rules were settled while making Everf
 
 ## Builds so far
 - Everfrost: quad, open core, 4 walls to TC, 3 external TCs, combat spawns, turret nests, peek downs. 98 steps, about 140K frags and 90K stone. Based on the Limi Lab tutorial.
-- Everfrost Lite (`builds/everfrost-lite`): duo or trio cut of Everfrost. Keeps the star core, 2 floor open core, left and right pods, front combat spawn, 3 external TCs, roof turret nests and peek downs. Drops the back pod, the side combat spawns and the separate shooting floor (floor 4 shoots, roof sits on it). Side external TCs use a 10 piece twig ruler from the star; a high stone wall arc closes the back of the compound. 74 steps, about 69K frags and 33K stone priced.
+- Keystone (`builds/keystone`): original design, not a copy of Everfrost. Its layout code is its own (square keep, `HC` honeycomb sides, `SP` combat spawn, `EXT` external TCs); only the engine (rendering, step UI, build check, costs) is shared with Everfrost. 29 steps, about 33K frags and 13K stone priced. Everfrost Lite (a cut down Everfrost) was dropped at Caleb's request: new builds should be original designs that use Everfrost as knowledge, not as a template to shrink.
 - Costs on the home card are this model's own priced totals (Whole base tab), not a creator's estimate.
