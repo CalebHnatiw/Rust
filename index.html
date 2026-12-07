@@ -54,7 +54,7 @@ function thumb(){let o='';const c=['#2f8fff','#ffa31a'];
   for(let i=0;i<6;i++){const a=i*Math.PI/3;o+=`<polygon points="${tri(160+Math.cos(a)*34,95+Math.sin(a)*34,30,i%2)}" fill="${c[1]}55" stroke="${c[1]}" stroke-width="2"/>`;}
   o+=`<rect x="145" y="80" width="30" height="30" fill="${c[0]}55" stroke="${c[0]}" stroke-width="2"/>`;
   return `<svg viewBox="0 0 320 190" role="img" aria-label="Square and triangle footprint"><rect width="320" height="190" fill="#101316"/>${o}</svg>`;}
-document.getElementById('grid').innerHTML=BUILDS.map(b=>`<a class="card" href="builds/${b.slug}/">${thumb()}<div class="body"><h2>${b.name}</h2><div class="by">${b.by}</div>
+document.getElementById('grid').innerHTML=BUILDS.map(b=>`<a class="card" href="builds/${b.slug}/?v=${b.steps}">${thumb()}<div class="body"><h2>${b.name}</h2><div class="by">${b.by}</div>
   <div class="tags">${b.tags.map(t=>`<span>${t}</span>`).join('')}</div>
   <div class="stats"><div><small>Steps</small><b>${b.steps}</b></div><div><small>Frags</small><b>${b.frags}</b></div><div><small>Stone</small><b>${b.stone}</b></div></div>
   <div class="go">Open the build guide →</div></div></a>`).join('')+`<div class="card soon">More builds coming</div>`;

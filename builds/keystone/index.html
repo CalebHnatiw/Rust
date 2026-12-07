@@ -836,6 +836,9 @@ const UPS=[];P.forEach(p=>{let t=null,pos=null,L=p.L||0;
   else if(p.k==='vending'){t='JUMP UP';pos=p.at;}
   if(!t)return;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:lblTex(t,'#b78de8'),depthTest:false,transparent:true}));
   sp.position.copy(W3(pos,LY(L)+(p.k==='vending'||p.k==='jump'?1.05:.75)));sp.scale.set(1.05,1.05*80/512,1);sp.renderOrder=10;sp.userData={p,L};scene.add(sp);UPS.push(sp);});
+/* big red tags over every turret so the compound defence is easy to see */
+P.filter(p=>p.k==='turret').forEach(p=>{const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:lblTex(p.L===0?'GROUND TURRET':'ROOF TURRET','#ff5a4a'),depthTest:false,transparent:true}));
+  sp.position.copy(W3(p.at,(p.L?LY(p.L):FH)+.95));const k=p.L?1.1:1.7;sp.scale.set(k,k*80/512,1);sp.renderOrder=12;sp.userData={p,L:p.L||0};scene.add(sp);UPS.push(sp);});
 document.getElementById('legend').innerHTML=[['Stone',TX.stone],['Sheet metal',TX.metal],['Wood',TX.wood]].map(([n,t])=>`<span><i style="background:url(${t.image.toDataURL()}) center/300%"></i>${n}</span>`).join('')+
   '<span><i style="background:#ffb43a"></i>Door</span><span><i style="background:#5fb0e8"></i>Garage door</span><span><i style="background:#c98a3a"></i>Wood door</span><span><i style="background:#b78de8"></i>Hatch</span>';
 
@@ -877,7 +880,7 @@ function apply(){
   const run=costOf(P.filter(p=>p.step<=cur));$('sRun').textContent=MATN.filter(([k])=>run[k]).map(([k,l])=>`${fmt(run[k])} ${l.toLowerCase()}`).join(', ');
   $('sPieces').innerHTML=rowsHTML(sp);
   $('prev').disabled=cur===1;$('next').disabled=cur===STEPS.length;
-  try{localStorage.setItem('ef-step',cur)}catch(e){}}
+  try{localStorage.setItem('keystone-step-'+STEPS.length,cur)}catch(e){}}
 const MATS_T=new Set([TX.grill,TX.net,TX.chain,TX.twig]);
 function frameStep(){if(!$('auto').checked)return;const bb=new THREE.Box3();objs.forEach(o=>{if(o.userData.p.step===cur&&o.visible)bb.expandByObject(o);});if(bb.isEmpty())return;
   const c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3()).length();const dir=cam.position.clone().sub(ctl.target);if(dir.y<2)dir.y=2;dir.normalize();
@@ -927,7 +930,7 @@ function size(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,
 const ro=new ResizeObserver(size);ro.observe(view);size();
 cam.position.set(16,14,22);ctl.target.set(0,2,0);
 $('loading').remove();
-let saved=1;try{saved=+localStorage.getItem('ef-step')||1}catch(e){}
+let saved=STEPS.length;try{saved=+localStorage.getItem('keystone-step-'+STEPS.length)||STEPS.length}catch(e){}
 go(saved);
 renderer.setAnimationLoop(now=>{
   if(fly){const k=Math.min(1,(now-fly.t0)/fly.dur),e=k<.5?2*k*k:1-(-2*k+2)**2/2;cam.position.lerpVectors(fly.p0,fly.p1,e);ctl.target.lerpVectors(fly.t0v,fly.t1,e);if(k>=1)fly=null;}
