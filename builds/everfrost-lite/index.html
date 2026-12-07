@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Everfrost Lite Build Guide · Rust Builds</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a raid-tested builder's field manual, terse and practical
+   IDEA: the in-game build plan: you hold the blueprint, the model shows exactly what to place
+   PICTURE: the live 3D base in real Rust tiers (stone blocks, corrugated sheet metal, wood), every door tagged
+   COLOUR and TYPE: gunmetal night ground, sand text, Rust signal red, door tags in amber; Barlow Condensed and Barlow
+   LAYOUT: model left with step strip, manual right; stacks on phones */
+:root{color-scheme:dark;--bg:#14171a;--panel:#1c2024;--line:#2c3237;--ink:#e9e2d4;--dim:#a39d90;--acc:#ce422b;--glow:#ffb43a;--ok:#7fae5a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+a{color:var(--glow)}button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 430px;height:100vh;height:100dvh}
+.stage{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;border-right:1px solid var(--line)}
+.top{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:32px}.top h1 span{color:var(--acc)}
+.top p{margin:2px 0 0;color:var(--dim);font-size:14px}
+.cams{display:flex;gap:6px}
+.cams button,.tool{min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:#252a2f;cursor:pointer;font-size:14px;font-weight:600}
+.cams button:hover,.tool:hover{border-color:var(--acc)}
+.tog .tool{min-height:30px;padding:0 10px;font-size:13px}
+.tool.on{background:#3a2e1c;border-color:var(--glow)}
+.view{position:relative;min-height:300px;background:linear-gradient(#59707f 0%,#9fb1b8 45%,#c9c5b4 46%,#4f5a3a 100%)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;max-width:calc(100% - 20px)}
+.chip{background:rgba(20,23,26,.88);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:14px}
+.tog{display:flex;flex-wrap:wrap;gap:4px 12px}
+.tog label{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:30px}
+.tog input{accent-color:var(--acc);width:18px;height:18px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--dim)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px;border:1px solid #0006}
+#tip{position:absolute;pointer-events:none;display:none;max-width:270px;z-index:3}
+.cut{position:absolute;right:10px;top:10px;width:200px}
+.cut input{width:100%;accent-color:var(--glow)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:#20262a;font-weight:600}
+.strip{display:flex;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.nav{flex:none;width:48px;height:48px;border-radius:10px;border:1px solid var(--line);background:#262b30;cursor:pointer;font-size:22px}
+.nav:hover{border-color:var(--acc)}.nav:disabled{opacity:.35;cursor:default}
+.steps{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;flex:1;padding:2px}
+.steps button{flex:none;scroll-snap-align:start;min-height:48px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:#20252a;cursor:pointer;text-align:left;font-size:13px;line-height:1.2;color:var(--dim)}
+.steps button b{display:block;font:700 16px "Barlow Condensed",sans-serif;color:var(--ink)}
+.steps button.on{border-color:var(--glow);background:#3a2e1c;color:var(--ink)}
+.steps button.done b{color:var(--ok)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+</style>
+<div class="app">
+<section class="stage">
+  <header class="top">
+    <div>
+      <h1><a href="../../" style="color:inherit;text-decoration:none" title="All builds">Rust Builds</a> / Everfrost Lite <span>Build Guide</span></h1>
+      <p>Drag to orbit, scroll or pinch to zoom, right drag to pan. Tap any piece to name it.</p>
+    </div>
+    <div class="cams"><button id="camIso">3D view</button><button id="camTop">Top down</button><button id="camFront">Front</button></div>
+  </header>
+  <div class="view" id="view">
+    <div class="loading" id="loading">Loading 3D model…</div>
+    <div class="hud">
+      <div class="chip tog">
+        <label><input type="checkbox" id="xray"> Click to see through</label>
+        <button class="tool" id="xreset" type="button">Reset see through <span id="xrayN"></span></button>
+        <label><input type="checkbox" id="shapes" checked> Shape outlines and numbers</label>
+        <label><input type="checkbox" id="doors" checked> Door and way up tags</label>
+        <label><input type="checkbox" id="ghost" checked> Ghost future steps</label>
+        <label><input type="checkbox" id="only"> Only this step</label>
+        <label><input type="checkbox" id="glow" checked> Glow this step</label>
+        <label><input type="checkbox" id="auto" checked> Auto camera</label>
+      </div>
+      <div class="chip legend" id="legend"></div>
+    </div>
+    <div class="chip cut"><label for="cutr">Show up to: <b id="cutv">whole base</b></label><input type="range" id="cutr" min="1" max="9" value="9"></div>
+    <div class="chip" id="tip"></div>
+  </div>
+  <div class="strip">
+    <button class="nav" id="prev" aria-label="Previous step">‹</button>
+    <div class="steps" id="steps"></div>
+    <button class="nav" id="next" aria-label="Next step">›</button>
+  </div>
+</section>
+<style>
+.side{overflow-y:auto;background:var(--panel)}
+.side .band{padding:16px 20px;border-bottom:1px solid var(--line)}
+.kick{color:var(--acc);font:700 15px "Barlow Condensed",sans-serif;margin-bottom:4px}
+.side h2{font-size:34px;text-wrap:balance}
+.vid{display:inline-block;margin-top:8px;font-size:14px}
+ol.how{margin:12px 0 0;padding-left:20px}ol.how li{margin:0 0 8px}
+.side h3{font-size:22px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mat{background:#252a2f;border-radius:10px;padding:10px 12px}
+.mat small{display:block;color:var(--dim);font-size:13px}
+.mat b{font:700 28px "Barlow Condensed",sans-serif;white-space:nowrap}
+.note{color:var(--dim);font-size:13px;margin:10px 0 0}
+details{margin-top:10px}summary{cursor:pointer;color:var(--glow);min-height:32px}
+.tabs{display:flex;gap:6px}
+.tabs button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#20252a;cursor:pointer;font-weight:600}
+.tabs button.on{background:var(--acc);border-color:var(--acc)}
+.dl{list-style:none;margin:0;padding:0}
+.dl li{margin:0 0 6px}
+.dl button{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;text-align:left;min-height:44px;padding:6px 8px;border-radius:9px;border:1px solid var(--line);background:#22272c;cursor:pointer}
+.dl button:hover{border-color:var(--glow)}
+.dl .tag{display:grid;place-items:center;height:30px;border-radius:7px;background:var(--glow);color:#1a1206;font:700 15px "Barlow Condensed",sans-serif}
+.dl .tag.new{box-shadow:0 0 0 2px #fff4}
+.lvls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.lvls button{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#22272c;cursor:pointer;font-size:14px;font-weight:600}
+.lvls button.on{background:#2f8fff;border-color:#2f8fff;color:#fff}
+.plan{background:#101316;border:1px solid var(--line);border-radius:10px;padding:6px}
+.plan svg{display:block;width:100%;height:auto;aspect-ratio:1/1}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px;color:var(--dim)}
+.key i{display:inline-block;width:16px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px}
+.key .ks{border:3px solid #2f8fff;background:#2f8fff44}.key .kt{border:3px solid #ffa31a;background:#ffa31a44;clip-path:polygon(50% 0,100% 100%,0 100%);border:0;background:#ffa31a}
+.key .kh{border:3px dashed #ff3ea5}.key .kd{background:#ffb43a}.key .kw{background:#c9c4b8;height:4px;vertical-align:3px}
+.dl small{display:block;color:var(--dim);font-size:13px;line-height:1.3}
+.dl b{font-weight:600;font-size:14px}
+@media(max-width:900px){.app{grid-template-columns:1fr;height:auto}.stage{height:80vh;height:80dvh;border-right:0}.side{overflow:visible}.cut{width:150px}}
+@media(max-width:600px){.top h1{font-size:26px}.hud .legend{display:none}.side h2{font-size:28px}.cams button{padding:0 9px}}
+</style>
+<aside class="side">
+  <div class="band"><div class="tabs"><button id="tStep" class="on">This step</button><button id="tDoors">Doors</button><button id="tAll">Whole base</button></div></div>
+  <div id="stepPane">
+    <div class="band">
+      <div class="kick" id="sKick"></div>
+      <h2 id="sTitle"></h2>
+      <a class="vid" id="sVid" href="#" target="_blank" rel="noopener" style="display:none">Watch this part</a>
+      <ol class="how" id="sHow"></ol>
+    </div>
+    <div class="band">
+      <h3>Shape map from above</h3>
+      <div class="lvls" id="sLv"></div>
+      <div class="plan"><svg id="plan" role="img" aria-label="Top down map of the squares and triangles for this step"></svg></div>
+      <div class="key"><span><i style="border:2px dashed #ff3b30"></i>Destroy</span><span><i class="ks"></i>Square</span><span><i class="kt"></i>Triangle</span><span><i style="border:2px dashed #d9b27a"></i>Twig (destroy later)</span><span><i style="border:2px dashed #b06cff;background:#b06cff33"></i>Slanted roof</span><span><i style="background:#9fd3ff;height:4px;vertical-align:3px"></i>Chainlink</span><span><i style="background:#ff3b30;border-radius:50%"></i>Turret</span><span><i style="background:#b78de8"></i>Way up (stairs, hatch, jump up)</span><span><i class="kd"></i>Door</span><span><i class="kw"></i>Wall</span></div>
+      <p class="note">Bright shapes with numbers are the ones you place in this step, in that order. Grey shapes are already built. Front of the base is at the bottom.</p>
+    </div>
+    <div class="band" id="rmBand" hidden>
+      <h3 style="color:#ff5a4a">Destroy in this step</h3>
+      <p class="note" style="margin:0 0 8px">These pieces glow red in the model. Remove them before you place the new ones.</p>
+      <table><tbody id="sRemove"></tbody></table>
+    </div>
+    <div class="band">
+      <h3>Doors placed in this step</h3>
+      <ul class="dl" id="sDoors"></ul>
+    </div>
+    <div class="band">
+      <h3>Materials for this step</h3>
+      <div class="mats" id="sMats"></div>
+      <p class="note">Running total through this step: <span id="sRun"></span></p>
+    </div>
+    <div class="band">
+      <h3>Pieces to place</h3>
+      <table><thead><tr><th>Piece</th><th>Tier</th><th class="n">Qty</th></tr></thead><tbody id="sPieces"></tbody></table>
+    </div>
+  </div>
+  <div id="doorPane" hidden>
+    <div class="band">
+      <div class="kick">Every door up to this step</div>
+      <h2>Door map</h2>
+      <p class="note">Tags D1, D2 and so on float over each door in the model, even through walls. Tap a door to fly the camera to it.</p>
+    </div>
+    <div class="band"><ul class="dl" id="aDoors"></ul></div>
+  </div>
+  <div id="allPane" hidden>
+    <div class="band">
+      <div class="kick">Whole base</div>
+      <h2>What the full build costs</h2>
+      <h3 style="margin-top:14px">Every piece, priced</h3>
+      <div class="mats" id="aMats"></div>
+      <p class="note">Every piece in this model at real Rust costs (twig wood plus the upgrade), plus doors, cupboards and high walls. Turrets, boxes and beds are not priced. Use these numbers as your farming target.</p>
+    </div>
+    <div class="band">
+      <h3>Upkeep</h3>
+      <p class="note" style="margin-top:0">Upkeep is roughly half of Everfrost's, since the base is about 30% smaller and has 2 fewer combat spawns. Open the main TC once it is built for the exact daily cost, and keep each external TC stocked on its own.</p>
+    </div>
+    <div class="band">
+      <h3>Build check</h3>
+      <p class="note" style="margin-top:0" id="vRes">Checking…</p>
+      <p class="note">Every step is checked against Rust's building rules: squares and triangles are exactly one foundation (3m) per side with square corners, nothing overlaps, every wall sits on a foundation, floor or the wall below it, every floor and roof has a wall under it or a floor beside it, stairs have open space above, ramps only on squares, doors only in doorways, garage doors only in wall frames, hatches and grills only in floor frames, and every deployable stands on a floor.</p>
+    </div>
+    <div class="band">
+      <h3>Every piece in the model</h3>
+      <table><thead><tr><th>Piece</th><th>Tier</th><th class="n">Qty</th></tr></thead><tbody id="aPieces"></tbody></table>
+    </div>
+    <div class="band">
+      <details><summary>How this model was made</summary>
+      <p class="note">Everfrost Lite is a cut down Everfrost for a duo or trio, about 70% of its cost. It keeps the same star core and TC start, the 2 floor open core, the left and right pods, the front combat spawn, all 3 external TCs, roof turret nests and peek downs. It drops the back pod, the left and right combat spawns, and the separate shooting floor: floor 4 is the shooting floor and the roof sits right on it. The side external TCs are placed with a twig ruler from the star instead of from a combat spawn, and a high stone wall around the back closes the compound. Everfrost itself is based on the tutorial by Limi Lab.</p>
+      </details>
+    </div>
+  </div>
+</aside>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+const VIDEO='https://www.youtube.com/watch?v=BUWjogmDxTQ';
+const FH=0.32, LY=L=>FH+L, r3=Math.sqrt(3)/2, d2r=Math.PI/180;
+
+/* ================= real Rust costs ================= */
+const TWIG={spiral:50,foundation:50,tri_foundation:25,floor:25,tri_floor:13,floor_frame:25,tri_floor_frame:13,wall:50,half_wall:50,low_wall:25,doorway:35,window:35,wall_frame:25,stairs:50,roof:50,tri_roof:25};
+const UPG={wood:{spiral:200,foundation:200,tri_foundation:100,floor:100,tri_floor:50,floor_frame:100,tri_floor_frame:50,wall:200,half_wall:200,low_wall:100,doorway:140,window:140,wall_frame:100,stairs:200,roof:200,tri_roof:100},
+  stone:{spiral:300,foundation:300,tri_foundation:150,floor:150,tri_floor:75,floor_frame:150,tri_floor_frame:75,wall:300,half_wall:300,low_wall:150,doorway:210,window:210,wall_frame:150,stairs:300,roof:300,tri_roof:150},
+  metal:{spiral:200,foundation:200,tri_foundation:100,floor:100,tri_floor:50,floor_frame:100,tri_floor_frame:50,wall:200,half_wall:200,low_wall:100,doorway:140,window:140,wall_frame:100,stairs:200,roof:200,tri_roof:100}};
+const DEPCOST={tc:{wood:1000},door:{metal:150},double_door:{metal:200},garage_door:{metal:300,gears:2},wood_door:{wood:300},hesw:{stone:500},heww:{wood:300}};
+const NAMES={foundation:'Square foundation',tri_foundation:'Triangle foundation',floor:'Floor',tri_floor:'Triangle floor',floor_frame:'Floor frame',tri_floor_frame:'Triangle floor frame',wall:'Wall',half_wall:'Half wall',low_wall:'Low wall',doorway:'Doorway',window:'Window',wall_frame:'Wall frame',stairs:'U-shaped stairs',jump:'Jump up (2 large boxes stacked)',spiral:'Triangle spiral stairs',vending:'Vending machine',roof:'Roof',tri_roof:'Triangle roof',
+  tc:'Tool cupboard',door:'Sheet metal door',double_door:'Sheet metal double door',garage_door:'Garage door',wood_door:'Wooden door',embrasure:'Metal window bars / embrasure',floor_grill:'Floor grill',ladder_hatch:'Ladder hatch',netting:'Netting',shop_front:'Metal shop front',chainlink:'Chainlink fence',turret:'Auto turret',furnace:'Large furnace',bed:'Bed',windmill:'Wind turbine',barricade:'Metal barricade',ramp:'Ramp',hesw:'High external stone wall',heww:'High external wooden wall',box:'Large wood box',locker:'Locker',battery:'Large battery',sam:'SAM site'};
+const DOORISH=new Set(['door','double_door','garage_door','wood_door','ladder_hatch']);
+
+/* ================= footprint geometry (1 unit = 1 foundation) ================= */
+const pol=(r,a)=>[r*Math.cos(a*d2r),r*Math.sin(a*d2r)];
+const ad=(a,b,s=1)=>[a[0]+b[0]*s,a[1]+b[1]*s];
+const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+const cen=p=>[p.reduce((a,q)=>a+q[0],0)/p.length,p.reduce((a,q)=>a+q[1],0)/p.length];
+const area=p=>{let s=0;p.forEach((q,i)=>{const r=p[(i+1)%p.length];s+=q[0]*r[1]-r[0]*q[1]});return s/2};
+const ccw=p=>area(p)<0?p.slice().reverse():p;
+const rnd6=v=>Math.round(v*1e6)/1e6, fix=p=>p.map(q=>[rnd6(q[0]),rnd6(q[1])]);
+const h=r3;
+const att=(p,ei,kind)=>{const a=p[ei],b=p[(ei+1)%p.length];const dx=b[0]-a[0],dy=b[1]-a[1];const L=Math.hypot(dx,dy);const nx=dy/L,ny=-dx/L;
+  if(kind==='q')return fix([b,a,[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny]]);return fix([b,a,[(a[0]+b[0])/2+nx*h,(a[1]+b[1])/2+ny*h]]);};
+const rot=(p,deg)=>{const c=Math.cos(deg*d2r),s=Math.sin(deg*d2r);return fix(p.map(([x,y])=>[x*c-y*s,x*s+y*c]));};
+const shift=(p,v)=>fix(p.map(q=>[q[0]+v[0],q[1]+v[1]]));
+const edgesOf=p=>p.map((q,i)=>[q,p[(i+1)%p.length]]);
+const kE=(a,b)=>[a,b].map(q=>q[0].toFixed(3)+','+q[1].toFixed(3)).sort().join('|');
+const pip=(pt,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];if(((yi>pt[1])!=(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))c=!c;}return c};
+const overlap=(a,b)=>pip(cen(a),b)||pip(cen(b),a)||a.some(q=>pip([q[0]*.98+cen(a)[0]*.02,q[1]*.98+cen(a)[1]*.02],b));
+const boundary=L=>{const m=new Map();L.forEach(p=>edgesOf(p).forEach(([a,b])=>{const k=kE(a,b);m.set(k,m.has(k)?null:[a,b]);}));return [...m.values()].filter(Boolean);};
+const A_=.5+h,B_=1+h,C_=1.5+h,D_=.5+2*h,E_=1.5+2*h;
+const K={Q0:[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]],Tt:[[-.5,.5],[.5,.5],[0,A_]],Tb:[[.5,-.5],[-.5,-.5],[0,-A_]],Tl:[[-.5,-.5],[-.5,.5],[-A_,0]],Tr:[[.5,.5],[.5,-.5],[A_,0]],
+ SqA:[[0,A_],[.5,.5],[A_,1],[h,B_]],SqB:[[-.5,.5],[0,A_],[-h,B_],[-A_,1]],SqC:[[-.5,-.5],[-A_,0],[-B_,-h],[-1,-A_]],SqD:[[A_,0],[.5,-.5],[1,-A_],[B_,-h]],
+ gL:[[-A_,0],[-.5,.5],[-A_,1]],gR:[[.5,.5],[A_,0],[A_,1]],gBL:[[0,-A_],[-.5,-.5],[-1,-A_]],gBR:[[.5,-.5],[0,-A_],[1,-A_]],
+ sBR:[[h,B_],[A_,1],[B_,B_]],sTR:[[0,A_],[h,B_],[0,C_]],sTL:[[-h,B_],[0,A_],[0,C_]],sBL:[[-A_,1],[-h,B_],[-B_,B_]],sLF:[[-B_,-h],[-A_,0],[-C_,0]],sFL:[[-1,-A_],[-B_,-h],[-B_,-B_]],sFR:[[B_,-h],[1,-A_],[B_,-B_]],sRF:[[A_,0],[B_,-h],[C_,0]],
+ SqL:[[-A_,0],[-A_,1],[-C_,1],[-C_,0]],SqR:[[A_,1],[A_,0],[C_,0],[C_,1]],sF1:[[0,-A_],[-1,-A_],[-.5,-D_]],sF2:[[1,-A_],[0,-A_],[.5,-D_]],sL1:[[-C_,1],[-A_,1],[-B_,B_]],sL2:[[-C_,0],[-C_,1],[-E_,.5]],sR2:[[C_,1],[C_,0],[E_,.5]],sR1:[[A_,1],[C_,1],[B_,B_]]};
+for(const k in K)K[k]=fix(ccw(K[k]));
+const ks=s=>s.split(' ').map(k=>K[k]);
+const INNER=ks('Q0 Tt Tb Tl Tr SqA SqB SqC SqD gL gR gBL gBR'),RING=ks('sBR sTR sTL sBL sLF sFL sFR sRF SqL SqR sF1 sF2 sL1 sL2 sR2 sR1'),CORE=[...INNER,...RING];
+const HOLE=ks('Q0 Tt Tb Tl Tr');
+/* gate cluster (combat spawn), wide gap spacer and external TC: built at the front, then turned 120 degrees for the other two sides */
+const sqAt=(x,y)=>[[x,y],[x+1,y],[x+1,y+1],[x,y+1]];
+const pick=(p,kind,pred)=>{for(let i=0;i<p.length;i++){const t=att(p,i,kind);if(pred(cen(t)))return t;}return null};
+const GY=-4.5,R1=sqAt(-1.5,GY),R2=sqAt(-.5,GY),R3=sqAt(.5,GY);
+const GATE0={R1,R2,R3,K1:pick(R1,'t',c=>c[1]>GY+1),K2:pick(R2,'t',c=>c[1]>GY+1),K3:pick(R3,'t',c=>c[1]>GY+1)};
+GATE0.TQL=pick(GATE0.K1,'q',c=>c[0]<-1.6);GATE0.TQR=pick(GATE0.K3,'q',c=>c[0]>1.6);GATE0.EL=pick(R1,'t',c=>c[0]<-1.5);GATE0.ER=pick(R3,'t',c=>c[0]>1.5);GATE0.SB=sqAt(-.5,GY-1);
+const DY=-7.5,XT=-9.5;
+const DIA0={DU:[[-.5,DY],[.5,DY],[0,DY+h]],DD:[[.5,DY],[-.5,DY],[0,DY-h]]};
+const EXT0={X1:[[-1,XT-h],[0,XT-h],[-.5,XT]],X2:[[0,XT-h],[1,XT-h],[.5,XT]],X3:[[-.5,XT],[.5,XT],[0,XT-h]],X4:[[-.5,XT],[.5,XT],[0,XT+h]],X5:[[-1.5,XT],[-.5,XT],[-1,XT-h]],X6:[[.5,XT],[1.5,XT],[1,XT-h]]};
+const BO0=[-6.5,-7.5,-8.5,-9.5].map(y=>fix(ccw(sqAt(-.5,y))));
+[GATE0,DIA0,EXT0].forEach(o=>{for(const k in o)o[k]=fix(ccw(o[k]));});
+const hexOn=(p,ei)=>{const a=p[ei],b=p[(ei+1)%p.length];const dx=b[0]-a[0],dy=b[1]-a[1];const L=Math.hypot(dx,dy);const nx=dy/L,ny=-dx/L;const C=[(a[0]+b[0])/2+nx*h,(a[1]+b[1])/2+ny*h];
+  const a0=Math.atan2(a[1]-C[1],a[0]-C[0]);const V=[...Array(6)].map((_,i)=>[C[0]+Math.cos(a0+i*Math.PI/3),C[1]+Math.sin(a0+i*Math.PI/3)]);return {c:C,tris:V.map((v,i)=>fix(ccw([C,v,V[(i+1)%6]])))};};
+const PSQ=fix(ccw(pick(K.sLF,'q',c=>c[0]<-2)));
+let farE=0,bd=-1;PSQ.forEach((q,i)=>{const d=Math.hypot(...mid(q,PSQ[(i+1)%4]));if(d>bd){bd=d;farE=i;}});
+const PH0=hexOn(PSQ,farE);
+const mxp=p=>fix(ccw(p.map(([x,y])=>[-x,y])));
+const clearOf=(list,others)=>!list.some(p=>others.some(c=>overlap(p,c)));
+const pushOut=(list,others,ang,gap)=>{const dv=[Math.cos(ang*d2r),Math.sin(ang*d2r)];let off=0,l=list;while(!clearOf(l,others)&&off<4){off+=.05;l=list.map(p=>shift(p,[dv[0]*off,dv[1]*off]));}off+=gap;pushOut.v=[dv[0]*off,dv[1]*off];return list.map(p=>shift(p,pushOut.v));};
+const podFrom=(sq,blk)=>{const es=edgesOf(sq);const order=es.map((e,i)=>i).sort((a,b)=>Math.hypot(...mid(...es[b]))-Math.hypot(...mid(...es[a])));
+  for(const i of order){if(CORE.some(c=>edgesOf(c).some(f=>sameE0(f,es[i]))))continue;const tr=hexOn(sq,i).tris;if(tr.every(t=>!blk.some(q=>overlap(t,q))))return {pod:[sq,...tr],he:es[i]};}return null;};
+const sameE0=(e,f)=>kE(...e)===kE(...f);
+const PODHE=[];const POD=[];{const L0=[PSQ,...PH0.tris];POD.push(L0,L0.map(mxp));}
+const ARM0=[...Object.values(GATE0),...Object.values(DIA0),...Object.values(EXT0)];
+/* each combat spawn is joined to the star by triangle bridge foundations against its wing squares */
+const findSpawn=(angle,dir,blk)=>{const g=Object.values(GATE0).map(p=>rot(p,angle));const best=[];
+  const outs=[];CORE.forEach(p=>edgesOf(p).forEach((e,i)=>{if(starOutline.some(f=>sameE0(f,e)))outs.push([p,i]);}));
+  for(const [p,i] of outs){const Bt=att(p,i,'t');if([...CORE,...blk].some(q=>overlap(Bt,q)))continue;
+    for(const [ba,bb] of edgesOf(Bt).slice(1))for(const wi of [6,7])for(const [sa,sb] of edgesOf(g[wi]))for(const [x,y] of [[sa,sb],[sb,sa]]){
+      const t=[rnd6(ba[0]-x[0]),rnd6(ba[1]-x[1])];if(Math.hypot(bb[0]-(y[0]+t[0]),bb[1]-(y[1]+t[1]))>1e-4)continue;
+      const g2=g.map(q=>shift(q,t));const c=cen(g2[4]);let da=Math.abs(((Math.atan2(c[1],c[0])/d2r+360)%360)-dir);da=Math.min(da,360-da);if(da>35)continue;
+      if(g2.some(q=>[...CORE,...blk,Bt].some(r=>overlap(q,r))))continue;best.push({t,d:Math.hypot(...c)});}}
+  best.sort((a,b)=>a.d-b.d);return best[0].t;};
+const starOutline=boundary(CORE);
+const ARMT=[findSpawn(0,270,[...POD[0],...POD[1]]),findSpawn(120,30,[...POD[0],...POD[1]]),findSpawn(-120,150,[...POD[0],...POD[1]])];
+const ARMS=[0,120,-120].map((a,i)=>ARM0.map(p=>shift(rot(p,a),ARMT[i])));
+const BRIDGES=ARMS.map(arm=>{const wing=[arm[6],arm[7]];const out=[];CORE.forEach(p=>edgesOf(p).forEach((e,i)=>{if(!starOutline.some(f=>sameE0(f,e)))return;const Bt=att(p,i,'t');
+  if(wing.some(w=>edgesOf(w).some(f=>edgesOf(Bt).some(g=>sameE0(f,g))))&&![...CORE,...arm].some(q=>overlap(Bt,q))&&!out.some(o=>overlap(o.t,Bt)))out.push({t:Bt,core:e});}));return out;});
+/* Lite: no back pod */
+const BOS=[0,120,-120].map((a,i)=>BO0.map(p=>shift(rot(p,a),ARMT[i])));
+const armPart=(i,name)=>{const idx=Object.keys(GATE0).concat(Object.keys(DIA0),Object.keys(EXT0)).indexOf(name);return ARMS[i][idx];};
+const AP=(i,names)=>names.split(' ').map(n=>armPart(i,n));
+const SIDE=['front','back right','back left'];
+/* edges */
+const near=(e,pt)=>Math.hypot(...[0,1].map(j=>(e[0][j]+e[1][j])/2-pt[j]))<.05;
+const shared=(p,q)=>{const s=new Set(edgesOf(q).map(([a,b])=>kE(a,b)));const e=edgesOf(p).find(([a,b])=>s.has(kE(a,b)));return e;};
+const outerOf=(group,others=[])=>{const ok=new Set(others.flatMap(q=>edgesOf(q).map(([a,b])=>kE(a,b))));return boundary(group).filter(([a,b])=>!ok.has(kE(a,b)));};
+const farthest=(edges,from=[0,0])=>edges.slice().sort((x,y)=>Math.hypot(...mid(...y).map((v,j)=>v-from[j]))-Math.hypot(...mid(...x).map((v,j)=>v-from[j])))[0];
+const sameE=(e,f)=>kE(...e)===kE(...f);
+const nearest=(edges,to)=>edges.slice().sort((x,y)=>Math.hypot(...mid(...x).map((v,j)=>v-to[j]))-Math.hypot(...mid(...y).map((v,j)=>v-to[j])))[0];
+const cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
+
+/* ================= piece list ================= */
+const P=[];let S=1;
+const tri=p=>p.length===3;
+const FND=(p,tier,x={})=>P.push({k:tri(p)?'tri_foundation':'foundation',poly:p,L:0,tier,step:S,...x});
+const FLR=(p,L,tier,x={})=>P.push({k:tri(p)?'tri_floor':'floor',poly:p,L,tier,step:S,...x});
+const FFR=(p,L,tier,fill,x={})=>P.push({k:tri(p)?'tri_floor_frame':'floor_frame',poly:p,L,tier,step:S,fill,...x});
+const W=(e,L,k,tier,fill,x={})=>P.push({k,e,L,tier,step:S,fill,...x});
+const DEP=(k,at,L,x={})=>P.push({k,at,L,step:S,dep:true,...x});
+const ROOF=(p,L,tier,x={})=>P.push({k:tri(p)?'tri_roof':'roof',poly:p,L,tier,step:S,...x});
+const STAIRS=(p,L,tier,rot=0)=>P.push({k:'stairs',poly:p,L,tier,step:S,rot});
+const RAMP=(poly,L,tier,x={})=>P.push({k:'ramp',poly,L,tier,step:S,...x});
+const SPIRAL=(p,L,tier)=>P.push({k:'spiral',poly:p,L,tier,step:S});
+const FL=L=>L===0?'ground floor':'floor '+(L+1);
+const SUBS=[];let PH='';
+const PHASE=(name)=>{PH=name;};
+const SUB=(t,at,how)=>{SUBS.push({ph:PH,t,at,how});S=SUBS.length;};
+const last=()=>P[P.length-1];
+const keep=(fn)=>{fn();return last();};
+const REMOVE=(...ps)=>ps.flat().forEach(p=>p.gone=S);
+const WALLS=(edges,L,kind,tier,fill)=>edges.forEach(e=>W(e,L,kind,tier,fill));
+const findW=(e,L)=>P.find(p=>p.e&&!p.dep&&p.L===L&&!p.gone&&sameE(p.e,e));
+const swap=(e,L,kind,tier,fill,x)=>{const old=findW(e,L);if(old)REMOVE(old);W(e,L,kind,tier,fill,x);return last();};
+
+/* ---------- Start base ---------- */
+PHASE('Start base');
+SUB('The egg: 1 square, 2 triangles',283,[
+ 'Place one square foundation. This is the middle of the whole base, so take your time picking flat ground.',
+ 'Snap a triangle foundation onto its left side and its right side. A square with a triangle on each side is the egg.',
+ 'Wall the 4 slanted triangle edges. The front (south) and the back (north) of the square each get a doorway and a sheet metal double door.',
+ 'Floor over all 3 pieces and put the TC in the square. 12 pieces and you are sealed in.']);
+FND(K.Q0,'stone');FND(K.Tl,'stone');FND(K.Tr,'stone');
+W(shared(K.Q0,K.Tb),0,'doorway','metal','double_door',{where:'TC room south double door'});
+W(shared(K.Q0,K.Tt),0,'doorway','metal','double_door',{where:'TC room north double door'});
+WALLS(outerOf([K.Tl],[K.Q0]),0,'wall','metal');WALLS(outerOf([K.Tr],[K.Q0]),0,'wall','metal');
+[K.Q0,K.Tl,K.Tr].forEach(p=>FLR(p,1,'stone'));DEP('tc',ad(cen(K.Q0),[0,.18]),0,{where:'Main TC'});
+SUB('Airlock and back triangle',335,[
+ 'Triangle foundation on the front of the square (outside your door) and one on the back.',
+ 'Front triangle (1): doorway and sheet metal door on its south west edge, doorway and double door on its south east edge.',
+ 'Back triangle (2): doorway and double door on both of its outside walls. They lead into the back rooms you build next.',
+ 'Floor both triangles.']);
+FND(K.Tb,'stone');FND(K.Tt,'stone');
+const eTbL=shared(K.Tb,K.gBL),eTbR=shared(K.Tb,K.gBR);
+W(eTbL,0,'doorway','metal','door',{where:'Front triangle south west door'});W(eTbR,0,'doorway','metal','double_door',{where:'Front triangle south east double door'});
+W(shared(K.Tt,K.SqA),0,'doorway','metal','double_door',{where:'Back triangle east double door'});W(shared(K.Tt,K.SqB),0,'doorway','metal','double_door',{where:'Back triangle west double door'});
+const ttFloor1=keep(()=>FLR(K.Tt,1,'stone',{note:'Floor over the back triangle'}));FLR(K.Tb,1,'stone');
+DEP('box',cen(K.Tl),0);DEP('box',cen(K.Tr),0);
+SUB('Back honeycomb',345,[
+ 'On the back: a square on each slanted side of the back triangle, and a triangle in each gap beside them.',
+ 'Wall every outside edge and floor all 4.']);
+['SqA','SqB','gL','gR'].forEach(k=>FND(K[k],'stone'));
+WALLS(outerOf(ks('SqA SqB gL gR'),ks('Q0 Tt Tl Tr')),0,'wall','metal');['SqA','SqB','gL','gR'].forEach(k=>FLR(K[k],1,'stone'));
+SUB('Back honeycomb: double doors',347,['Double door between the right square and the right triangle, and between the left square and the left triangle.','Every back room can now be reached from the back triangle.']);
+W(shared(K.SqA,K.gR),0,'doorway','metal','double_door',{where:'Back right square to right triangle'});W(shared(K.SqB,K.gL),0,'doorway','metal','double_door',{where:'Back left square to left triangle'});
+SUB('Front honeycomb',350,[
+ 'On the front: a square on the lower slanted side of each side triangle, and a triangle each side of the airlock triangle.',
+ 'Wall every outside edge.',
+ 'Squares 1 and 2 are jump ups to floor 2: instead of a floor on top, a floor frame with a ladder hatch, and 2 large boxes stacked under it to jump on.']);
+['SqC','SqD','gBL','gBR'].forEach(k=>FND(K[k],'stone'));
+WALLS(outerOf(ks('SqC SqD gBL gBR'),ks('Q0 Tb Tl Tr')),0,'wall','metal');
+['gBL','gBR'].forEach(k=>FLR(K[k],1,'stone'));[['SqC','front left'],['SqD','front right']].forEach(([k,n])=>{FFR(K[k],1,'stone','ladder_hatch',{where:`Jump up hatch, ${n} square`,jump:true});DEP('jump',cen(K[k]),0,{note:'Jump up to floor 2'});});
+SUB('Front honeycomb: double doors',351,['Double door between the front right triangle and the front right square, and between the front left square and the front left triangle.','Walk in through the front triangle, into a front square, and use its jump up to reach floor 2.']);
+W(shared(K.gBR,K.SqD),0,'doorway','metal','double_door',{where:'Front right triangle to front right square'});W(shared(K.SqC,K.gBL),0,'doorway','metal','double_door',{where:'Front left square to front left triangle'});
+
+
+/* ---------- Second floor ---------- */
+PHASE('Second floor');
+const in13=INNER;
+SUB('Floor 2 outside walls',383,[
+ 'Climb onto the roof. Wall all 12 outside edges of floor 2.',
+ 'The flat outside wall of the east triangle and the flat outside wall of the west triangle each get a doorway and door. These are your second floor doors out of the base (once the outer ring is built, they lead through it to the exit doors).',
+ 'Your ground floor roof is still on, so you stay sealed.']);
+const fE=outerOf([K.gR],[K.Tr,K.SqA])[0],fW=outerOf([K.gL],[K.Tl,K.SqB])[0];
+boundary(in13).forEach(e=>{if(sameE(e,fE))W(e,1,'doorway','metal','door',{where:'Floor 2 east door (flat wall)'});else if(sameE(e,fW))W(e,1,'doorway','metal','door',{where:'Floor 2 west door (flat wall)'});else W(e,1,'wall','metal');});
+SUB('Floor 2 roof',398,['Floor over the 13 pieces of floor 2.','Pieces 8 and 9 (the front left and front right squares) are the next way up: floor frame with a ladder hatch. They sit right above the ground floor jump ups, so there is no room for boxes: open the hatch and climb its ladder.']);
+in13.forEach(p=>{if(p===K.SqC||p===K.SqD){FFR(p,2,'stone','ladder_hatch',{where:'Ladder hatch up to the open core'});}else FLR(p,2,'stone');});
+
+/* ---------- Expansion (symmetry, same on 3 sides) ---------- */
+PHASE('Expansion');
+const ringStep=(names,at,t,how,doorFn)=>{SUB(t,at,how);const g=ks(names);g.forEach(p=>FND(p,'stone'));
+  outerOf(g,CORE.filter(p=>!g.includes(p)&&P.some(q=>q.poly===p&&q.k.includes('foundation')))).forEach(e=>{if(doorFn&&doorFn(e))return;W(e,0,'wall','metal');});g.forEach(p=>FLR(p,1,'stone'));};
+ringStep('sTR sTL sBR sBL',518,'Back spikes',['Turn on symmetry. Snap a triangle onto each outside edge at the back: 4 spikes.','Wall their outside edges, floor them.']);
+ringStep('SqL sL1 sL2',542,'Left square and spikes',['Square on the outside of the left gap triangle, a triangle on its top and on its far side.','Wall the outside edges, floor them.']);
+ringStep('SqR sR1 sR2',554,'Right square and spikes',['Same on the right: square plus two triangle spikes.','Wall and floor them.']);
+let frontDoor2;
+ringStep('sLF sFL sF1',566,'Front left spikes',['Three triangles on the front left: one under the left square, one on the front left square, one in front of your outer door.','The triangle in front of the door gets the new outer doorway and door. Wall the rest, floor them.'],
+  e=>{if(sameE(e,nearest(outerOf([K.sF1]),[-1.2,-3]))){W(e,0,'doorway','metal','door',{where:'Main entrance (front left spike)'});frontDoor2=last();return true;}return false;});
+ringStep('sRF sFR sF2',578,'Front right spikes',['Mirror it on the front right: three triangles, wall the outside edges, floor them.','The ground floor star is done: 29 pieces, 4 walls between the outside and your TC.']);
+SUB('Floor 2 star walls: left half',590,['On floor 2, wall the outside edges of the new pieces on the left half.','Exit path: go out the west door on the flat wall, through the left square to the far west spike. Its lower outside wall gets a doorway and door: your way out of the base on this side.']);
+const starOut=boundary(CORE);const leftE=starOut.filter(e=>mid(...e)[0]<=0),rightE=starOut.filter(e=>mid(...e)[0]>0);
+const exitW=outerOf([K.sL2]).sort((a,b)=>mid(...a)[1]-mid(...b)[1])[0],exitE=outerOf([K.sR2]).sort((a,b)=>mid(...a)[1]-mid(...b)[1])[0];
+leftE.forEach(e=>{if(sameE(e,exitW))W(e,1,'doorway','metal','door',{where:'West exit door (out of the base)'});else W(e,1,'wall','metal');});
+SUB('Floor 2 star walls: right half',602,['Same on the right half.','Exit path: out the east door on the flat wall, through the right square to the far east spike. Its lower outside wall gets a doorway and door.']);
+rightE.forEach(e=>{if(sameE(e,exitE))W(e,1,'doorway','metal','door',{where:'East exit door (out of the base)'});else W(e,1,'wall','metal');});
+SUB('Floor 2 star roof: back',614,['Floor over the 8 back and side pieces of the new ring.']);
+ks('sBR sTR sTL sBL SqL SqR sL1 sR1').forEach(p=>FLR(p,2,'stone'));
+SUB('Floor 2 star roof: front',626,['Floor over the other 8 ring pieces. Floor 2 is now one big star.']);
+ks('sLF sFL sFR sRF sF1 sF2 sL2 sR2').forEach(p=>FLR(p,2,'stone'));
+
+/* pods: wide gap towers */
+const podNames=['left','right'];
+const podSpike=[K.sLF,K.sRF,K.sTL],podSpikeName=['front left spike','front right spike','back left spike'];
+POD.forEach((pod,i)=>{const [sq,...hx]=pod;const nm=podNames[i];
+  const toCore=shared(sq,podSpike[i]);const farE2=edgesOf(sq).find(e=>hx.some(t=>edgesOf(t).some(f=>sameE(f,e))));
+  const sides=edgesOf(sq).filter(e=>!sameE(e,toCore)&&!sameE(e,farE2)).sort((a,b)=>mid(...a)[1]-mid(...b)[1]);
+  const sT=hx.findIndex(t=>edgesOf(t).some(f=>sameE(f,farE2)));const H=k=>hx[((sT+1+k)%6+6)%6];
+  SUB(`${cap(nm)} pod: square`,638+i*4,[`Snap a square foundation onto the outside wall of the ${podSpikeName[i]}. It snaps to the edge of the star like every other piece, nothing floating.`,
+    'Leave the star wall it touches solid: no door into the base here.',`Doorway and door on its south side (to the outside) and on the side the hexagon goes on (${i===2?'the left side for this pod, so it clears the left combat spawn':i===1?'east':'west'}). Wall the last side, floor it.`]);
+  FND(sq,'stone');
+  W(farE2,0,'doorway','metal','door',{where:`${cap(nm)} pod door into the hexagon`});W(sides[0],0,'doorway','metal','door',{where:`${cap(nm)} pod outside door`});W(sides[1],0,'wall','metal');
+  FLR(sq,1,'stone');
+  const h1=[H(0),H(1),H(2)],h2=[H(3),H(4),H(5)];
+  SUB(`${cap(nm)} pod: hexagon half`,640+i*4,['Six triangles make a hexagon. Place the first 3 (1, 2, 3) on the far side of the pod square, away from the square.',
+    'Wall their outside edges and floor them. Doors between 1 and 2 and between 2 and 3.',`Triangles 1 and 3 each get a doorway and door on their ${i===1?'west':'east'} side, into the other half of the hexagon.`]);
+  h1.forEach(p=>FND(p,'stone'));
+  outerOf(h1,[sq]).forEach(e=>{const into=edgesOf(h1[0]).some(f=>sameE(f,e))||edgesOf(h1[2]).some(f=>sameE(f,e));const mid2=h2.some(t=>edgesOf(t).some(f=>sameE(f,e)));
+    if(into&&mid2)W(e,0,'doorway','metal','door',{where:`${cap(nm)} pod middle door`});else W(e,0,'wall','metal');});
+  W(shared(h1[0],h1[1]),0,'doorway','metal','door',{where:`${cap(nm)} pod inner door`});W(shared(h1[1],h1[2]),0,'doorway','metal','door',{where:`${cap(nm)} pod inner door`});
+  h1.forEach(p=>FLR(p,1,'stone'));
+  SUB(`${cap(nm)} pod: hexagon done`,642+i*4,['Place the other 3 triangles (1, 2, 3) to finish the hexagon. Triangle 3 is the one against the pod square door.',
+    'Wall their outside edges and floor 1 and 3. Door between 1 and 2.','Between 2 and 3: a wall with a window and bars. Triangle 2 is a jump up to floor 2: floor frame with a ladder hatch, 2 large boxes stacked under it.']);
+  h2.forEach(p=>FND(p,'stone'));outerOf(h2,[sq,...h1]).forEach(e=>W(e,0,'wall','metal'));
+  W(shared(h2[0],h2[1]),0,'doorway','metal','door',{where:`${cap(nm)} pod inner door`});W(shared(h2[1],h2[2]),0,'window','metal','embrasure');
+  [h2[0],h2[2]].forEach(p=>FLR(p,1,'stone'));FFR(h2[1],1,'stone','ladder_hatch',{where:`${cap(nm)} pod jump up hatch`,jump:true});DEP('jump',cen(h2[1]),0,{note:'Jump up to floor 2'});
+  DEP('box',cen(h1[1]),0);
+});
+
+/* ---------- Open core ---------- */
+PHASE('Open core');
+const ringNoHole=CORE.filter(p=>!HOLE.includes(p));
+SUB('Floor 3 outside walls: left',654,['On the floor 2 roof, wall the left half of the star. Every second wall is a window with bars: these are ram peeks out over the compound.']);
+leftE.forEach((e,i)=>W(e,2,i%2?'window':'wall','metal',i%2?'embrasure':undefined));
+SUB('Floor 3 outside walls: right',668,['Same on the right half.']);
+rightE.forEach((e,i)=>W(e,2,i%2?'window':'wall','metal',i%2?'embrasure':undefined));
+SUB('Open core balcony: back',682,['Floor 3 is the bottom of the open core. Leave the middle plus shape open to the sky above and floor the back half of the ring around it at the next height.']);
+const back=ringNoHole.filter(p=>cen(p)[1]>0),front=ringNoHole.filter(p=>cen(p)[1]<=0);
+back.forEach(p=>FLR(p,3,'metal'));
+SUB('Open core balcony: front',696,['Floor the front half of the ring the same way. The plus shape in the middle stays open: that is the open core.','Pieces 1 and 2 (front left and front right squares) are ladder hatches up from the open core floor, stacked over the ones below: open and climb.']);
+front.forEach(p=>{if(p===K.SqC||p===K.SqD){FFR(p,3,'metal','ladder_hatch',{where:'Ladder hatch up to the balcony'});}else FLR(p,3,'metal');});
+SUB('Floor 4 outside walls: left',710,['One more floor of walls around the left half, windows with bars on every other one. Floor 4 is your shooting floor.']);
+leftE.forEach((e,i)=>W(e,3,i%2?'wall':'window','metal',i%2?undefined:'embrasure'));
+SUB('Floor 4 outside walls: right',724,['Same on the right half.']);
+rightE.forEach((e,i)=>W(e,3,i%2?'wall':'window','metal',i%2?undefined:'embrasure'));
+SUB('Doors around the open core',738,['On the balcony, around the open middle: a doorway and sheet metal door on all 8 edges of the plus shape. Open any of them to shoot down into the core or drop in.']);
+boundary(HOLE).forEach(e=>W(e,3,'doorway','metal','door',{where:'Balcony door into the open core'}));
+SUB('Roof: back',752,['Floor over the back half of floor 4, middle included. This is the roof: Lite has no separate shooting floor, floor 4 is where you shoot from.']);
+const all29b=CORE.filter(p=>cen(p)[1]>0),all29f=CORE.filter(p=>cen(p)[1]<=0);
+all29b.forEach(p=>FLR(p,4,'metal'));
+SUB('Roof: front',766,['Floor over the front half. The open core is now closed in, 2 floors tall.','Pieces 5 and 6 (front left and front right squares) are ladder hatches from the balcony up to the roof, stacked over the ones below: open and climb.']);
+all29f.forEach(p=>{if(p===K.SqC||p===K.SqD){FFR(p,4,'metal','ladder_hatch',{where:'Ladder hatch up to the roof'});}else FLR(p,4,'metal');});
+
+/* pods go up: wide gap peeks */
+POD.forEach((pod,i)=>{const nm=podNames[i];const ob=boundary(pod);const sq=pod[0];
+  SUB(`${cap(nm)} pod: peek floors`,800+i*6,['Stairs: destroy the floor over the pod square (red) and place U-shaped stairs up from the ground.','The pod climbs: walls on floor 2 with windows and bars, floor over the hexagon. These pods are the wide gap peeks.']);
+  ob.forEach((e,j)=>W(e,1,j%2?'window':'wall','metal',j%2?'embrasure':undefined));{const f=P.find(q=>q.poly===sq&&q.L===1&&/floor/.test(q.k)&&!q.gone);if(f)REMOVE(f);}STAIRS(sq,0,'stone');pod.slice(1,4).forEach(p=>FLR(p,2,'metal'));
+  SUB(`${cap(nm)} pod: top`,803+i*6,['Floor over the rest of the hexagon and put a second set of U-shaped stairs in the pod square, up to the top floor.','Wall the top floor with windows and bars.']);
+  pod.slice(4).forEach(p=>FLR(p,2,'metal'));STAIRS(sq,1,'stone');ob.slice(0,Math.min(ob.length,8)).forEach((e,j)=>W(e,2,j%2?'wall':'window','metal',j%2?undefined:'embrasure'));
+  SUB(`${cap(nm)} pod: roof`,805+i*6,['Roof the pod with floors and wall the last edges.']);
+  ob.slice(8).forEach((e,j)=>W(e,2,'window','metal','embrasure'));pod.forEach(p=>FLR(p,3,'metal'));
+});
+
+/* ---------- Compound ---------- */
+PHASE('Compound');
+const GNAME=['front','right','left'];
+
+const G0=GATE0;const edgeTo=(name,deg)=>{const p=G0[name];const v=[Math.cos(deg*d2r),Math.sin(deg*d2r)];let bi=0,bv=-9;edgesOf(p).forEach(([a,b],i)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);const d=(dy/L)*v[0]+(-dx/L)*v[1];if(d>bv){bv=d;bi=i;}});return bi;};
+ARMS.forEach((arm,i)=>{if(i>0)return;const nm=GNAME[i];const g=AP(i,'R1 R2 R3 K1 K2 K3 TQL TQR EL ER SB');
+  const [r1,r2,r3,k1,k2,k3,tql,tqr,el,er,sb]=g;const E=(p,name,deg)=>edgesOf(p)[edgeTo(name,deg)];
+  const a=[r1,r2,r3,k1,k2,k3];const br=BRIDGES[i];
+  SUB(`${cap(nm)} combat spawn: bridge`,878+i*30,[
+   `This joins the spawn to the star so it is one base. Snap ${br.length===2?'a triangle foundation onto each of the 2 star walls':'a triangle foundation onto the star wall'} marked on the map (dashed blue frame on top).`,
+   'Wall the open side, leave the side facing away from the star open for the wing square. Floor frame with a grill on top so you can see down into it.']);
+  br.forEach(b=>FND(b.t,'stone',{note:'Bridge to the star'}));
+  br.forEach(b=>{outerOf([b.t],[]).forEach(e=>{if(sameE(e,b.core))return;if([tql,tqr].some(w=>edgesOf(w).some(f=>sameE(f,e))))return;W(e,0,'wall','metal');});FFR(b.t,1,'stone','floor_grill',{note:'Bridge floor frame'});});
+  SUB(`${cap(nm)} combat spawn: wing squares`,880+i*30,[
+   `Wing square 1 and 2: snap a square onto the outside of ${br.length===2?'each bridge triangle':'the bridge triangle, and the second one at the matching spot on the other side (map)'}.`,
+   'Wing square 1: doorway and door on its north east side, windows with bars on its north west and south west sides. Wing square 2 is the mirror: door north west, windows north east and south east.','Wall the side that faces the spikes for now and floor both.']);
+  [tql,tqr].forEach(p=>FND(p,'stone'));
+  W(E(tql,'TQL',60),0,'doorway','metal','door',{where:`${cap(nm)} spawn wing square 1 door`});W(E(tql,'TQL',150),0,'window','metal','embrasure');W(E(tql,'TQL',240),0,'window','metal','embrasure');W(E(tql,'TQL',-30),0,'wall','metal');
+  W(E(tqr,'TQR',120),0,'doorway','metal','door',{where:`${cap(nm)} spawn wing square 2 door`});W(E(tqr,'TQR',30),0,'window','metal','embrasure');W(E(tqr,'TQR',300),0,'window','metal','embrasure');W(E(tqr,'TQR',210),0,'wall','metal');
+  [tql,tqr].forEach(p=>FLR(p,1,'stone'));
+  SUB(`${cap(nm)} combat spawn: spikes`,884+i*30,['Three triangle spikes in a row, pointing at the base: spike 1 snaps onto the wing square 1 wall, spike 3 onto the wing square 2 wall, spike 2 in the middle.',
+   'Doorway and door on the west side of 1 (into wing square 1) and on the east side of 3 (into wing square 2). Wall the rest.','Triangle 2 is a jump up to floor 2: floor frame with a ladder hatch, 2 large boxes stacked under it. Floor 1 and 3.']);
+  [k1,k2,k3].forEach(p=>FND(p,'stone'));
+  {const old1=findW(shared(k1,tql),0);if(old1)REMOVE(old1);const old3=findW(shared(k3,tqr),0);if(old3)REMOVE(old3);}
+  W(shared(k1,tql),0,'doorway','metal','door',{where:`${cap(nm)} spawn spike 1 west door`});W(shared(k3,tqr),0,'doorway','metal','door',{where:`${cap(nm)} spawn spike 3 east door`});
+  outerOf([k1,k2,k3],[tql,tqr]).forEach(e=>W(e,0,'wall','metal'));
+  [k1,k3].forEach(p=>FLR(p,1,'stone'));FFR(k2,1,'stone','ladder_hatch',{where:`${cap(nm)} spawn jump up hatch`,jump:true});DEP('jump',cen(k2),0,{note:'Jump up to floor 2'});
+  SUB(`${cap(nm)} combat spawn: row`,888+i*30,['A row of 3 squares under the spikes, square 1 under spike 1 and so on.',
+   'Destroy the bottom wall of each spike (red) and make it a doorway and door: north doors on squares 1, 2 and 3.','Doorway and door on the west side of 1, the east side of 3 and the south side of 2. Floor them.']);
+  [r1,r2,r3].forEach(p=>FND(p,'stone'));
+  [[r1,k1],[r2,k2],[r3,k3]].forEach(([r,k])=>swap(shared(r,k),0,'doorway','metal','door',{where:`${cap(nm)} spawn row north door`}));
+  W(E(r1,'R1',180),0,'doorway','metal','door',{where:`${cap(nm)} spawn row west door`});W(E(r3,'R3',0),0,'doorway','metal','door',{where:`${cap(nm)} spawn row east door`});W(E(r2,'R2',270),0,'doorway','metal','door',{where:`${cap(nm)} spawn row south door`});
+  W(E(r1,'R1',270),0,'wall','metal');W(E(r3,'R3',270),0,'wall','metal');
+  [r1,r2,r3].forEach(p=>FLR(p,1,'stone'));
+  SUB(`${cap(nm)} combat spawn: ends and garage`,892+i*30,['A triangle on each end of the row (1 and 2) and a square under the middle square (3).',
+   'Triangle 1: windows with bars on its north west and south west sides. Triangle 2: the same on its north east and south east sides.','Square 3: windows with bars on its east and west sides, wall frame and garage door on its south side. Floor them.']);
+  const b=[el,er,sb];b.forEach(p=>FND(p,'stone'));
+  W(E(el,'EL',120),0,'window','metal','embrasure');W(E(el,'EL',240),0,'window','metal','embrasure');W(E(er,'ER',60),0,'window','metal','embrasure');W(E(er,'ER',300),0,'window','metal','embrasure');
+  W(E(sb,'SB',0),0,'window','metal','embrasure');W(E(sb,'SB',180),0,'window','metal','embrasure');W(E(sb,'SB',270),0,'wall_frame','metal','garage_door',{where:`${cap(nm)} combat spawn garage door`});
+  b.forEach(p=>FLR(p,1,'stone'));
+  const all=[...a,tql,tqr,...b];const ob3=boundary([...all,...br.map(x=>x.t)]).filter(e=>!CORE.some(c=>edgesOf(c).some(f=>sameE(f,e))));
+  SUB(`${cap(nm)} combat spawn: mini china wall`,900+i*30,['Floor 2: walls all the way around the spawn, every third one a window with bars. This wall ring is the mini china wall.','You get up here with the jump up in the middle spike.']);
+  ob3.slice(0,15).forEach((e,j)=>W(e,1,j%3===1?'window':'wall','metal',j%3===1?'embrasure':undefined));
+  SUB(`${cap(nm)} combat spawn: roof and turret`,912+i*30,['Wall the last edges of floor 2, then put a roof floor over every piece of the spawn. No jump up to the roof.','Bed inside. Auto turret on the middle spike of the roof. Its armour comes in the Turret armour phase.']);
+  ob3.slice(15).forEach(e=>W(e,1,'wall','metal'));all.forEach(p=>FLR(p,2,'metal'));
+  DEP('bed',cen(r1),1,{note:'Combat spawn bed'});DEP('turret',cen(k2),2,{note:'Combat spawn turret'});
+});
+ARMS.forEach((arm,i)=>{const nm=GNAME[i];const [du,dd]=AP(i,'DU DD');const x=AP(i,'X1 X2 X3 X4 X5 X6');const bo=BOS[i];
+  const side=i>0;let chain=[];
+  if(side){const bt=BRIDGES[i][0].t;const [tql,tqr,k1,k3,r1,r2,r3,sb]=AP(i,'TQL TQR K1 K3 R1 R2 R3 SB');const wing=shared(bt,tql)?[tql,k1,r1]:[tqr,k3,r3];chain=[bt,...wing,r2,sb];}
+  SUB(`${cap(nm)} external TC: twig build out`,1000+i*40,side?[
+   `The ${nm} side has no combat spawn in Lite, so the ruler starts at the star. Snap a TWIG triangle foundation onto the ${nm} spike wall of the star (dashed tan on the map).`,
+   'Follow the map: a twig square, a twig triangle, a twig square, a second twig square beside it, then one square below that. Then 4 more twig squares in a straight line out from it. 10 twig pieces, do not upgrade any of them.',
+   'They are a ruler. They only exist so the spacer and the TC snap into exactly the right spot. They all get destroyed in the next 2 steps.']:[
+   `Stand on the ${nm} combat spawn's bottom square, the one with the garage door. Snap a TWIG square foundation onto its outside edge.`,
+   'Keep going straight out: 4 twig squares in a line (dashed tan on the map). Do not upgrade them.',
+   'They are a ruler. They only exist so the spacer and the TC snap into exactly the right spot. They get destroyed in 2 steps.']);
+  const chP=chain.map(p=>keep(()=>FND(p,'twig',{note:'Twig ruler (destroy later)'})));
+  const boP=bo.map(p=>keep(()=>FND(p,'twig',{note:'Twig build out (destroy later)'})));
+  SUB(`${cap(nm)} external TC: first triangles`,1006+i*40,[
+   'Triangle 1: snap it onto the far edge of twig square 4 (the last one), pointing away from the base. This is the middle of the external TC.',
+   'Triangles 2 and 3: snap one onto each lower slanted side of triangle 1. They point back toward the base.',
+   'Place the TC on triangle 1 right away so nobody can grab the spot.']);
+  FND(x[2],'stone');FND(x[0],'stone');FND(x[1],'stone');DEP('tc',cen(x[2]),0,{where:`${cap(nm)} external TC`});
+  SUB(`${cap(nm)} external TC: destroy twig 3 and 4`,1010+i*40,[
+   'Destroy twig squares 3 and 4, the two closest to the TC (red X).',
+   'Triangle 1: snap it onto the far edge of twig square 2, pointing away from the base. This is the bottom half of the wide gap spacer.',
+   'Triangle 2: snap it onto the top edge of the TC middle triangle, pointing at the base. The TC is now one big triangle made of 4.']);
+  REMOVE(boP[2],boP[3]);FND(dd,'stone');FND(x[3],'stone');
+  SUB(`${cap(nm)} external TC: destroy twig 1 and 2`,1014+i*40,[
+   side?'Destroy every twig piece left (red X), all the way back to the star. Now nothing joins the star, the spacer and the TC: that is the wide gap.':'Destroy the last 2 twig squares (red X). Now nothing joins the spawn, the spacer and the TC: that is the wide gap.',
+   'Triangle 1: snap it onto the top edge of the spacer triangle, pointing at the base. The two make a diamond.']);
+  REMOVE(boP[0],boP[1],...chP);FND(du,'stone');
+  SUB(`${cap(nm)} wide gap spacer: walls`,1016+i*40,['Wall all 4 sides of the diamond and floor it.',side?'It holds the gap open so nobody can build from the compound wall out to the external TC.':'It holds the gap open so nobody can build from the spawn out to the external TC.']);
+  boundary([du,dd]).forEach(e=>W(e,0,'wall','metal'));[du,dd].forEach(p=>FLR(p,1,'stone'));
+  SUB(`${cap(nm)} external TC: walls and TC`,1020+i*40,['Wall the 6 outside edges of the big triangle. The tip facing the base gets a doorway and door.','Floor the top.']);
+  const big=[x[0],x[1],x[2],x[3]];const ob=boundary(big);const near0=ob.slice().sort((p,q)=>Math.hypot(...mid(...p))-Math.hypot(...mid(...q)))[0];
+  ob.forEach(e=>{if(sameE(e,near0))W(e,0,'doorway','metal','door',{where:`${cap(nm)} external TC door`});else W(e,0,'wall','metal');});
+  big.forEach(p=>FLR(p,1,'metal'));
+  SUB(`${cap(nm)} external TC: wings`,1026+i*40,[
+   'Find the two bottom corner triangles of the big triangle (the ones you placed as 2 and 3 next to the TC). Each has one wall on its outer slanted side.',
+   'Wing 1 and wing 2: snap a triangle foundation onto the outside of each of those walls, pointing away from the base. Leave the walls: they become a second layer.',
+   'Wall the 2 outside edges of each wing and floor both. The bottom row is now 4 triangles wide, about 15 rockets to the TC.']);
+  [x[4],x[5]].forEach(p=>FND(p,'stone'));outerOf([x[4],x[5]],big).forEach(e=>W(e,0,'wall','metal'));[x[4],x[5]].forEach(p=>FLR(p,1,'metal'));
+});
+SUB('Close the compound',1120,['Fill the gaps between the front combat spawn and the 2 pods with high external stone walls.','Then run high external stone walls around the back of the base, from the left pod to the right pod, about 6 m out from the star (map). It passes between the star and the side external TCs, so the TCs stay outside it.','Metal barricades and chainlink on top of the spawn roof.']);
+{const closest=(A,B)=>{let best=null,bd=1e9;A.forEach(a=>B.forEach(b=>{const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d<bd){bd=d;best=[a,b];}}));return best;};
+ const hw=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);const n=Math.max(1,Math.round(L/1.2));
+  for(let j=0;j<n;j++){const p0=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],p1=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n];P.push({k:'hesw',e:[p0,p1],L:0,step:S,dep:true});}};
+ [[0,'EL'],[1,'ER']].forEach(([pi,end])=>{const ends=closest(POD[pi].flat(),AP(0,end)[0]);if(ends)hw(...ends);});
+ const angD=q=>(Math.atan2(q[1],q[0])/d2r+360)%360;const outer=pi=>POD[pi].flat().filter(q=>Math.hypot(...q)>4);
+ const A=outer(0).sort((a,b)=>angD(a)-angD(b))[0],B=outer(1).sort((a,b)=>angD(b)-angD(a))[0];
+ const R5=5.2,a0=angD(A)-8,a1=angD(B)-360+8;const pts=[A];const n=14;for(let j=0;j<=n;j++){const t=a0+(a1-a0)*j/n;pts.push(pol(R5,t));}pts.push(B);
+ for(let j=0;j<pts.length-1;j++)hw(pts[j],pts[j+1]);}
+
+/* ---------- Roof ---------- */
+PHASE('Roof');
+SUB('Turret windows with garage doors',1198,['On floor 4, the shooting floor, swap 3 of the outside walls for a wall frame and garage door. Turrets sit behind them on the balcony: open the door with Rust+ when you need them.']);
+{const picks=[nearest(rightE,[3,3]),nearest(leftE,[-3,3]),nearest(starOut,[0,-4])];picks.forEach((e,j)=>{const o=findW(e,3);if(o)REMOVE(o);W(e,3,'wall_frame','metal','garage_door',{where:'Turret garage door, floor 4'});DEP('turret',ad(mid(...e),[-mid(...e)[0]*.25,-mid(...e)[1]*.25]),3,{note:'Turret behind a garage door',out:true});});}
+SUB('Roof edge and turrets',1270,['Climb the ladder hatches up to the roof. Low walls on the roof edge.','Turrets on the roof, SAM site in the middle.']);
+starOut.slice(0,14).forEach(e=>W(e,4,'low_wall','metal'));
+DEP('turret',cen(K.sTR),4,{note:'Roof turret, faces across the roof'});DEP('turret',cen(K.sLF),4,{note:'Roof turret, faces across the roof'});DEP('turret',cen(K.sRF),4,{note:'Roof turret, faces across the roof'});DEP('sam',cen(K.Tt),4);
+SUB('Roof edge: last walls',1290,['Finish the low walls around the roof edge.']);
+starOut.slice(14).forEach(e=>W(e,4,'low_wall','metal'));
+
+
+/* ---------- Roof peek downs and turret armour ---------- */
+PHASE('Roof peek downs');
+const ownerEdge=e=>{for(const p of CORE){const i=edgesOf(p).findIndex(f=>sameE(f,e));if(i>=0)return [p,i];}return null;};
+const angOf=e=>{const m=mid(...e);return (Math.atan2(m[1],m[0])/d2r+360)%360;};
+const nestCells=[K.sTR,K.sLF,K.sRF];
+const nestEdges=nestCells.map(c=>edgesOf(c).find(e=>starOut.some(f=>sameE(e,f))));
+const peekPool=starOut.filter(e=>!nestEdges.some(f=>sameE(e,f)));
+const peekE=[];[110,150,215,270,325,30].forEach(t=>{const d=e=>Math.min(Math.abs(angOf(e)-t),360-Math.abs(angOf(e)-t));const c=peekPool.filter(e=>!peekE.includes(e)).sort((a,b)=>d(a)-d(b))[0];peekE.push(c);});
+const peek=(e,n)=>{const [p,i]=ownerEdge(e);const t=att(p,i,'t');const o=findW(e,4);if(o)REMOVE(o);
+  FFR(t,4,'metal','floor_grill',{note:'Peek down: look straight down through the grill'});
+  outerOf([t],[p]).forEach(f=>W(f,4,'window','metal','embrasure'));ROOF(t,5,'metal',{note:'Slanted roof over the peek down'});};
+SUB('Peek downs: back and sides',1300,[
+ 'A peek down is a little triangle room hanging off the roof edge with a see-through floor. You stand on it and look straight down into the compound, with walls round you so you cannot fall.',
+ 'At the 3 spots on the map: destroy the low wall on the roof edge (red). Snap a triangle floor frame onto the outside of the edge so it hangs over the side, and put a floor grill in it.',
+ 'Wall its 2 outside edges with windows and bars. Put a slanted triangle roof on top (purple on the map) so nobody can shoot you from above.']);
+peekE.slice(0,3).forEach(peek);
+SUB('Peek downs: front and corners',1306,['Same thing at the other 3 spots: destroy the low wall, triangle floor frame with a grill hanging over the edge, two window walls, slanted roof on top.','Now every part of the compound can be seen from straight above.']);
+peekE.slice(3).forEach(peek);
+
+PHASE('Turret armour');
+SUB('Roof turret nests',1312,[
+ 'The 3 roof turrets guard the roof itself: anyone who lands a heli or climbs up gets shot. Each one faces in toward the middle of the roof.',
+ 'Destroy the low wall on the outside edge (red) and put a full sheet metal wall there: the turret\'s back is covered from the ground.',
+ 'Chainlink fence on its 2 inside edges: the turret shoots across the roof through them. Slanted triangle roof on top (purple). Snap a square floor onto the outside of the back wall so it hangs over the edge, with a ramp on it to catch rockets fired up from below (ramps only fit squares).']);
+nestCells.forEach((c,j)=>{const oe=nestEdges[j];const o=findW(oe,4);if(o)REMOVE(o);
+  W(oe,4,'wall','metal',undefined,{note:'Back wall of the turret nest, faces outside'});edgesOf(c).filter(e=>!sameE(e,oe)).forEach(e=>P.push({k:'chainlink',e,L:4,step:S,dep:true}));
+  ROOF(c,5,'metal',{note:'Slanted roof over the roof turret'});const [p,i]=ownerEdge(oe);const t=att(p,i,'q');FLR(t,4,'metal',{note:'Ramp shelf in front of the turret'});RAMP(t,4,'metal',{hh:.5,note:'Ramp shield in front of the turret'});});
+SUB('Combat spawn turret nest',1318,[
+ 'On the combat spawn roof, the turret sits on the middle spike. Full wall on the back edge of that spike.',
+ 'Chainlink fence on both slanted edges facing the compound. Slanted triangle roof on top.',
+ 'A ramp on each end square of the roof (ramps only fit squares in Rust): side shields so a rocket from the left or right hits the ramp, not the turret.']);
+[0].forEach(i=>{const [r1,r2,r3,k1,k2,k3]=AP(i,'R1 R2 R3 K1 K2 K3');const back=shared(k2,r2);W(back,2,'wall','metal');
+  edgesOf(k2).filter(e=>!sameE(e,back)).forEach(e=>P.push({k:'chainlink',e,L:2,step:S,dep:true}));ROOF(k2,3,'metal',{note:'Slanted roof over the spawn turret'});
+  RAMP(r1,2,'metal',{hh:.6,note:'Ramp side shield'});RAMP(r3,2,'metal',{hh:.6,note:'Ramp side shield'});});
+
+const STEPS=SUBS;
+
+/* ================= costs ================= */
+const addc=(a,b)=>{for(const k in b)a[k]=(a[k]||0)+b[k];return a};
+const live=(p,s)=>p.step<=s&&!(p.gone&&s>=p.gone);
+function pieceCost(p){const c={};
+  if(!p.dep&&TWIG[p.k]!=null){addc(c,{wood:TWIG[p.k]});if(UPG[p.tier])addc(c,{[p.tier]:UPG[p.tier][p.k]});}
+  if(p.dep&&DEPCOST[p.k])addc(c,DEPCOST[p.k]);if(p.fill&&DEPCOST[p.fill])addc(c,DEPCOST[p.fill]);return c;}
+const costOf=l=>l.reduce((a,p)=>addc(a,pieceCost(p)),{});
+function counts(l){const m=new Map();const put=(n,t)=>{const k=n+'|'+t;m.set(k,(m.get(k)||0)+1)};
+  l.forEach(p=>{put(NAMES[p.k],p.dep?'':cap(p.tier));if(p.fill)put(NAMES[p.fill],'')});
+  return[...m].map(([k,v])=>{const[n,t]=k.split('|');return{n,t,v}}).sort((a,b)=>b.v-a.v)}
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const MATN=[['stone','Stone'],['metal','Metal fragments'],['wood','Wood'],['gears','Gears']];
+const matHTML=c=>MATN.filter(([k])=>c[k]).map(([k,l])=>`<div class="mat"><small>${l}</small><b>${fmt(c[k])}</b></div>`).join('')||'<div class="mat"><small>Nothing new</small><b>0</b></div>';
+const rowsHTML=l=>counts(l).map(r=>`<tr><td>${r.n}</td><td>${r.t}</td><td class="n">${r.v}</td></tr>`).join('');
+
+/* ================= one piece per spot: the earliest step wins unless it is later removed ================= */
+{const seen=new Map();const kk=v=>v.toFixed(2);
+ const key=p=>{if(p.e&&!p.dep){const a=p.e.map(q=>kk(q[0])+','+kk(q[1])).sort();return 'e|'+a.join('|')+'|'+p.L;}
+   if(p.poly&&!p.dep){const c=cen(p.poly);const grp=/roof/.test(p.k)?'r':p.k==='ramp'?'m':/stairs|spiral/.test(p.k)?'s':'f';return grp+'|'+kk(c[0])+','+kk(c[1])+'|'+p.L+(p.flat?'x':'');}return null;};
+ for(let i=P.length-1;i>=0;i--){}
+ const keep=[];for(const p of P){const k=key(p);if(!k){keep.push(p);continue;}const prev=seen.get(k);if(prev&&!prev.gone){continue;}seen.set(k,p);keep.push(p);}
+ P.length=0;keep.forEach(p=>P.push(p));}
+/* ================= doors ================= */
+let dn=0;const DOORS=[];
+P.forEach(p=>{const kind=p.fill&&DOORISH.has(p.fill)?p.fill:null;if(kind){p.door=++dn;p.doorKind=kind;DOORS.push(p);}});
+
+/* ================= textures (painted to look like the Rust tiers) ================= */
+function cv(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function noise(g,w,h,a,n=1400){for(let i=0;i<n;i++){g.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?0:255},${rnd()<.5?0:255},${a*rnd()})`;g.fillRect(rnd()*w,rnd()*h,1+rnd()*3,1+rnd()*3);}}
+const TX={
+ stone:cv(256,256,(g,w,h)=>{g.fillStyle='#b4b0a5';g.fillRect(0,0,w,h);noise(g,w,h,.08,2500);
+   const rows=3;for(let r=0;r<rows;r++){const y=r*h/rows,off=(r%2)*w/4;g.fillStyle=`rgba(0,0,0,${.03+rnd()*.05})`;g.fillRect(0,y,w,h/rows);
+     for(let x=-w/2+off;x<w;x+=w/2){g.fillStyle=`rgba(255,255,255,${rnd()*.07})`;g.fillRect(x+3,y+3,w/2-6,h/rows-6);g.fillStyle='rgba(70,66,58,.75)';g.fillRect(x,y,3,h/rows);}
+     g.fillStyle='rgba(70,66,58,.8)';g.fillRect(0,y,w,3);g.fillStyle='rgba(255,255,255,.18)';g.fillRect(0,y+3,w,1.5);}
+   g.fillStyle='rgba(60,55,45,.18)';for(let i=0;i<5;i++)g.fillRect(rnd()*w,0,2,h);}),
+ metal:cv(256,256,(g,w,h)=>{const grd=g.createLinearGradient(0,0,w,0);for(let i=0;i<=24;i++){grd.addColorStop(i/24,i%2?'#4d5256':'#6d7378');}g.fillStyle=grd;g.fillRect(0,0,w,h);
+   noise(g,w,h,.1,1800);
+   for(let i=0;i<9;i++){const x=rnd()*w,len=40+rnd()*140;const rg=g.createLinearGradient(0,0,0,len);rg.addColorStop(0,'rgba(140,72,32,.55)');rg.addColorStop(1,'rgba(140,72,32,0)');g.fillStyle=rg;g.save();g.translate(x,rnd()*h*.5);g.fillRect(0,0,4+rnd()*10,len);g.restore();}
+   [0,.5].forEach(f=>{g.fillStyle='#3b3f42';g.fillRect(0,f*h,w,10);g.fillStyle='#7c8287';g.fillRect(0,f*h+10,w,2);for(let x=8;x<w;x+=21){g.fillStyle='#2a2d2f';g.beginPath();g.arc(x,f*h+5,2.4,0,7);g.fill();}});}),
+ wood:cv(256,256,(g,w,h)=>{const n=6;for(let i=0;i<n;i++){g.fillStyle=`hsl(${26+rnd()*8},${42+rnd()*10}%,${30+rnd()*10}%)`;g.fillRect(0,i*h/n,w,h/n);g.strokeStyle='rgba(30,18,8,.35)';for(let j=0;j<6;j++){g.beginPath();g.moveTo(0,i*h/n+rnd()*h/n);g.bezierCurveTo(w*.3,i*h/n+rnd()*h/n,w*.6,i*h/n+rnd()*h/n,w,i*h/n+rnd()*h/n);g.stroke();}g.fillStyle='#1c120a';g.fillRect(0,i*h/n,w,3);}
+   g.fillStyle='#5a3a1e';g.fillRect(w/2-12,0,24,h);g.fillStyle='#2a1a0c';g.fillRect(w/2-12,0,3,h);g.fillRect(w/2+9,0,3,h);noise(g,w,h,.08);}),
+ floorMetal:cv(256,256,(g,w,h)=>{g.fillStyle='#8b8478';g.fillRect(0,0,w,h);noise(g,w,h,.12,2000);
+   for(let y=0;y<h;y+=16)for(let x=(y/16%2)*8;x<w;x+=16){g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillStyle='rgba(60,55,48,.55)';g.fillRect(-1,-5,2.5,10);g.fillStyle='rgba(255,255,255,.2)';g.fillRect(1.5,-5,1,10);g.restore();}
+   g.strokeStyle='rgba(50,44,38,.8)';g.lineWidth=4;g.strokeRect(2,2,w-4,h-4);}),
+ floorStone:cv(256,256,(g,w,h)=>{g.fillStyle='#aba697';g.fillRect(0,0,w,h);noise(g,w,h,.1,2200);g.strokeStyle='rgba(70,66,58,.7)';g.lineWidth=3;for(let i=0;i<=2;i++){g.beginPath();g.moveTo(0,i*h/2);g.lineTo(w,i*h/2);g.stroke();g.beginPath();g.moveTo(i*w/2,0);g.lineTo(i*w/2,h);g.stroke();}}),
+ logs:cv(256,256,(g,w,h)=>{const n=8;for(let i=0;i<n;i++){const x=i*w/n;const gr=g.createLinearGradient(x,0,x+w/n,0);gr.addColorStop(0,'#3a2716');gr.addColorStop(.5,`hsl(30,35%,${34+rnd()*8}%)`);gr.addColorStop(1,'#2a1c10');g.fillStyle=gr;g.fillRect(x,0,w/n,h);g.strokeStyle='rgba(20,12,6,.4)';for(let j=0;j<10;j++){g.beginPath();const xx=x+rnd()*w/n;g.moveTo(xx,rnd()*h);g.lineTo(xx+rnd()*3,rnd()*h);g.stroke();}}g.fillStyle='rgba(120,110,70,.2)';g.fillRect(0,h-30,w,30);}),
+ twig:cv(256,256,(g,w,h)=>{g.clearRect(0,0,w,h);g.fillStyle='rgba(205,170,110,.35)';g.fillRect(0,0,w,h);g.strokeStyle='#c9a66b';g.lineWidth=7;for(let i=0;i<=4;i++){g.beginPath();g.moveTo(i*w/4,0);g.lineTo(i*w/4,h);g.stroke();g.beginPath();g.moveTo(0,i*h/4);g.lineTo(w,i*h/4);g.stroke();}g.lineWidth=5;g.beginPath();g.moveTo(0,0);g.lineTo(w,h);g.moveTo(w,0);g.lineTo(0,h);g.stroke();}),
+ door:cv(128,256,(g,w,h)=>{g.fillStyle='#596066';g.fillRect(0,0,w,h);noise(g,w,h,.12,900);g.strokeStyle='#30353a';g.lineWidth=8;g.strokeRect(4,4,w-8,h-8);
+   [.28,.55,.82].forEach(f=>{g.fillStyle='#3a3f44';g.fillRect(8,f*h-6,w-16,12);g.fillStyle='#7d858c';g.fillRect(8,f*h-6,w-16,2);});
+   for(let i=0;i<5;i++){g.fillStyle='rgba(140,72,32,.4)';g.fillRect(rnd()*w,rnd()*h,3+rnd()*6,20+rnd()*50);}
+   g.fillStyle='#22262a';g.fillRect(w-34,h*.45,16,26);g.fillStyle='#3fbf4f';g.fillRect(w-29,h*.45+4,6,4);g.fillStyle='#b9bdc0';g.fillRect(w-36,h*.52,20,5);}),
+ woodDoor:cv(128,256,(g,w,h)=>{for(let i=0;i<5;i++){g.fillStyle=`hsl(28,40%,${30+rnd()*10}%)`;g.fillRect(i*w/5,0,w/5,h);g.fillStyle='#1c120a';g.fillRect(i*w/5,0,2,h);}
+   g.strokeStyle='#4a2f16';g.lineWidth=14;g.beginPath();g.moveTo(8,h*.2);g.lineTo(w-8,h*.2);g.moveTo(8,h*.8);g.lineTo(w-8,h*.8);g.moveTo(10,h*.78);g.lineTo(w-10,h*.22);g.stroke();g.fillStyle='#888';g.fillRect(w-24,h*.5,10,10);}),
+ garage:cv(256,256,(g,w,h)=>{g.fillStyle='#7d858b';g.fillRect(0,0,w,h);const n=10;for(let i=0;i<n;i++){const y=i*h/n;const gr=g.createLinearGradient(0,y,0,y+h/n);gr.addColorStop(0,'#9aa2a8');gr.addColorStop(.5,'#717980');gr.addColorStop(1,'#4b5257');g.fillStyle=gr;g.fillRect(0,y,w,h/n-2);g.fillStyle='#2f3438';g.fillRect(0,y+h/n-2,w,2);}
+   noise(g,w,h,.1,900);for(let i=0;i<6;i++){g.fillStyle='rgba(140,72,32,.35)';g.fillRect(rnd()*w,rnd()*h,4,30+rnd()*60);}g.fillStyle='#2b2f33';g.fillRect(0,0,10,h);g.fillRect(w-10,0,10,h);}),
+ grill:cv(128,128,(g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#3a3e42';g.lineWidth=4;for(let i=0;i<=w;i+=16){g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(w,i);g.stroke();}g.strokeStyle='#6c7277';g.lineWidth=1;for(let i=0;i<=w;i+=16){g.beginPath();g.moveTo(i+1,0);g.lineTo(i+1,h);g.stroke();}}),
+ net:cv(128,128,(g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#8a7a55';g.lineWidth=3;for(let i=-w;i<=w*2;i+=22){g.beginPath();g.moveTo(i,0);g.lineTo(i+h,h);g.stroke();g.beginPath();g.moveTo(i,h);g.lineTo(i+h,0);g.stroke();}}),
+ chain:cv(128,128,(g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#a9b0b5';g.lineWidth=1.6;for(let i=-w;i<=w*2;i+=10){g.beginPath();g.moveTo(i,0);g.lineTo(i+h,h);g.stroke();g.beginPath();g.moveTo(i,h);g.lineTo(i+h,0);g.stroke();}g.fillStyle='#5b6166';g.fillRect(0,0,w,5);}),
+ bars:cv(128,64,(g,w,h)=>{g.fillStyle='#3d4245';g.fillRect(0,0,w,h);noise(g,w,h,.15,400);g.fillStyle='#101214';g.fillRect(10,h*.42,w-20,h*.16);g.fillStyle='#71787d';g.fillRect(10,h*.42-2,w-20,2);for(let x=8;x<w;x+=28){g.fillStyle='#24282b';g.beginPath();g.arc(x,6,3,0,7);g.arc(x,h-6,3,0,7);g.fill();}}),
+ frame:cv(64,64,(g,w,h)=>{g.fillStyle='#4a4f53';g.fillRect(0,0,w,h);noise(g,w,h,.18,300);g.fillStyle='rgba(140,72,32,.35)';g.fillRect(0,rnd()*h,w,6);}),
+ hesw:cv(256,256,(g,w,h)=>{g.fillStyle='#9a978e';g.fillRect(0,0,w,h);noise(g,w,h,.1,2500);for(let i=0;i<26;i++){g.fillStyle=`hsl(40,6%,${48+rnd()*18}%)`;const x=rnd()*w,y=rnd()*h,s=20+rnd()*40;g.beginPath();g.ellipse(x,y,s,s*.6,rnd(),0,7);g.fill();g.strokeStyle='rgba(50,48,42,.5)';g.stroke();}}),
+};
+const ground=cv(512,512,(g,w,h)=>{g.fillStyle='#5a6638';g.fillRect(0,0,w,h);for(let i=0;i<9000;i++){g.fillStyle=`hsl(${70+rnd()*25},${30+rnd()*20}%,${24+rnd()*16}%)`;g.fillRect(rnd()*w,rnd()*h,1.5,3+rnd()*4);}for(let i=0;i<5;i++){g.fillStyle='rgba(150,130,95,.12)';g.beginPath();g.ellipse(rnd()*w,rnd()*h,20+rnd()*40,10+rnd()*20,rnd()*3,0,7);g.fill();}});
+
+/* ================= three.js scene ================= */
+const view=document.getElementById('view');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+view.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x9fb1b8,60,170);
+const cam=new THREE.PerspectiveCamera(40,1,.1,400);
+const ctl=new OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*.497;ctl.minDistance=2;ctl.maxDistance=120;
+scene.add(new THREE.HemisphereLight(0xdde7ee,0x4a4230,1.0));
+const sun=new THREE.DirectionalLight(0xfff0d6,2.2);sun.position.set(14,22,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0005;
+Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,far:110});sun.position.set(18,30,14);scene.add(sun);
+ground.repeat.set(24,24);
+const gnd=new THREE.Mesh(new THREE.CircleGeometry(90,64),new THREE.MeshStandardMaterial({map:ground,roughness:1}));gnd.rotation.x=-Math.PI/2;gnd.receiveShadow=true;scene.add(gnd);
+
+const W3=([x,y],h=0)=>new THREE.Vector3(x,h,-y);
+const MATS={};
+function baseMat(key){if(MATS[key])return MATS[key];let m;
+  const std=(o)=>new THREE.MeshStandardMaterial(Object.assign({roughness:.9,metalness:0},o));
+  switch(key){
+   case 'stone':m=std({map:TX.stone});break;
+   case 'metal':m=std({map:TX.metal,metalness:.45,roughness:.7});break;
+   case 'wood':m=std({map:TX.wood});break;
+   case 'twig':m=std({map:TX.twig,transparent:true,alphaTest:.25,side:THREE.DoubleSide});break;
+   case 'floor_metal':m=std({map:TX.floorMetal,metalness:.3,roughness:.8});break;
+   case 'floor_stone':m=std({map:TX.floorStone});break;
+   case 'floor_wood':m=std({map:TX.wood});break;
+   case 'frame':m=std({map:TX.frame,metalness:.5,roughness:.6});break;
+   case 'door':m=std({map:TX.door,metalness:.5,roughness:.6});break;
+   case 'wood_door':m=std({map:TX.woodDoor});break;
+   case 'garage_door':m=std({map:TX.garage,metalness:.5,roughness:.55});break;
+   case 'embrasure':m=std({map:TX.bars,metalness:.5,roughness:.6});break;
+   case 'grill':m=std({map:TX.grill,transparent:true,alphaTest:.3,side:THREE.DoubleSide,metalness:.5});break;
+   case 'netting':m=std({map:TX.net,transparent:true,alphaTest:.3,side:THREE.DoubleSide});break;
+   case 'chain':m=std({map:TX.chain,transparent:true,alphaTest:.3,side:THREE.DoubleSide,metalness:.6});break;
+   case 'logs':m=std({map:TX.logs});break;
+   case 'hesw':m=std({map:TX.hesw});break;
+   default:m=std({color:+key});}
+  return MATS[key]=m;}
+const tierMat=t=>t==='stone'?'stone':t==='metal'?'metal':t==='twig'?'twig':'wood';
+const floorMat=t=>t==='stone'?'floor_stone':t==='metal'?'floor_metal':'floor_wood';
+
+function uvBox(geo,ox=0,oy=0,ou=1){const pos=geo.attributes.position,nor=geo.attributes.normal,uv=geo.attributes.uv;
+  for(let i=0;i<pos.count;i++){const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),nx=Math.abs(nor.getX(i)),ny=Math.abs(nor.getY(i));
+    if(nx>.5)uv.setXY(i,(z+ox)*ou,(y+oy)*ou);else if(ny>.5)uv.setXY(i,(x+ox)*ou,(z)*ou);else uv.setXY(i,(x+ox)*ou,(y+oy)*ou);}uv.needsUpdate=true;return geo;}
+const T=.12;
+function slab(poly,y,h,inset){const shp=new THREE.Shape(poly.map(([x,yy])=>new THREE.Vector2(x,yy)));
+  if(inset){const c=cen(poly);shp.holes.push(new THREE.Path(poly.map(([x,yy])=>new THREE.Vector2(c[0]+(x-c[0])*inset,c[1]+(yy-c[1])*inset)).reverse()));}
+  const g=new THREE.ExtrudeGeometry(shp,{depth:h,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,y,0);return g;}
+const RECT={wall:L=>[[0,L,0,1]],half_wall:L=>[[0,L,0,.5]],low_wall:L=>[[0,L,0,1/3]],
+  doorway:L=>[[0,.3*L,0,1],[.7*L,L,0,1],[.3*L,.7*L,.78,1]],
+  window:L=>[[0,.33*L,0,1],[.67*L,L,0,1],[.33*L,.67*L,0,.4],[.33*L,.67*L,.72,1]],
+  wall_frame:L=>[[0,.06,0,1],[L-.06,L,0,1],[.06,L-.06,.92,1],[.06,L-.06,0,.04]]};
+const FILLR={door:L=>[[.3*L,.7*L,0,.78,'door']],wood_door:L=>[[.3*L,.7*L,0,.78,'wood_door']],double_door:L=>[[.3*L,.5*L-.005,0,.78,'door'],[.5*L+.005,.7*L,0,.78,'door']],
+  garage_door:L=>[[.06,L-.06,.04,.92,'garage_door']],embrasure:L=>[[.33*L,.67*L,.4,.72,'embrasure']],
+  shop_front:L=>[[.06,L-.06,.04,.45,'garage_door'],[.06,L-.06,.45,.5,'frame']],netting:L=>[[.06,L-.06,.04,.92,'netting']]};
+function edgeGroup(e,y){const a=W3(e[0],y),b=W3(e[1],y);const g=new THREE.Group();g.position.copy(a);g.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);return[g,a.distanceTo(b)];}
+function addRects(g,list,matKey,th){list.forEach(([x0,x1,y0,y1,mk])=>{const geo=uvBox(new THREE.BoxGeometry(x1-x0,y1-y0,th),x0+(x1-x0)/2,y0+(y1-y0)/2);
+  const k=mk||matKey;if(mk&&/door|garage|embrasure/.test(mk)){const uv=geo.attributes.uv,pos=geo.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,(pos.getX(i)+(x1-x0)/2)/(x1-x0),(pos.getY(i)+(y1-y0)/2)/(y1-y0));}
+  const m=new THREE.Mesh(geo,baseMat(k));m.position.set((x0+x1)/2,(y0+y1)/2,0);g.add(m);});}
+function slopeGeo(poly,y,h){const d=poly.map(q=>Math.hypot(q[0],q[1])),dn=Math.min(...d),dx=Math.max(...d);const hs=d.map(v=>h*(dx-v)/((dx-dn)||1));
+  const pos=[],n=poly.length,P3=i=>[poly[i][0],y+hs[i],-poly[i][1]],B3=i=>[poly[i][0],y,-poly[i][1]];
+  for(let i=1;i<n-1;i++)pos.push(...P3(0),...P3(i+1),...P3(i));
+  for(let i=0;i<n;i++){const j=(i+1)%n;if(hs[i]+hs[j]<1e-4)continue;pos.push(...B3(i),...B3(j),...P3(j),...B3(i),...P3(j),...P3(i));}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  const uv=[];for(let i=0;i<pos.length;i+=3)uv.push(pos[i],pos[i+2]+pos[i+1]);g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  const m=g;m.userData={};return m;}
+function pyramid(poly,y,h){const c=cen(poly),pos=[],uv=[],n=poly.length;
+  for(let i=0;i<n;i++){const p=poly[i],q=poly[(i+1)%n];pos.push(p[0],y,-p[1],q[0],y,-q[1],c[0],y+h,-c[1]);uv.push(0,0,1,0,.5,1);}
+  for(let i=1;i<n-1;i++){pos.push(poly[0][0],y,-poly[0][1],poly[i+1][0],y,-poly[i+1][1],poly[i][0],y,-poly[i][1]);uv.push(0,0,1,0,0,1);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g;}
+
+const SHC={sq:0x2f8fff,tri:0xffa31a,hex:0xff3ea5,core:0x22d3ee};
+function outline(g,poly,y,col,w,inset){const c=cen(poly);const m=new THREE.MeshBasicMaterial({color:col});
+  for(let i=0;i<poly.length;i++){const ins=q=>[q[0]+(c[0]-q[0])*inset,q[1]+(c[1]-q[1])*inset];const A=W3(ins(poly[i]),y),B=W3(ins(poly[(i+1)%poly.length]),y);
+    const bx=new THREE.Mesh(new THREE.BoxGeometry(A.distanceTo(B)+w,.025,w),m);bx.position.copy(A).add(B).multiplyScalar(.5);bx.rotation.y=-Math.atan2(B.z-A.z,B.x-A.x);bx.userData.outline=true;g.add(bx);}}
+function build(p){const g=new THREE.Group();const add=(geo,mk,px=0,py=0,pz=0)=>{const m=new THREE.Mesh(geo,baseMat(mk));m.position.set(px,py,pz);g.add(m);return m;};
+  if(p.k==='foundation'||p.k==='tri_foundation'){add(slab(p.poly,-.3,FH+.3),p.tier==='twig'?'twig':'stone');if(p.tier!=='twig')add(slab(p.poly,FH-.001,.012),'floor_stone');}
+  else if(p.k==='floor'||p.k==='tri_floor'){add(slab(p.poly,LY(p.L)-T,T),floorMat(p.tier));}
+  else if(p.k==='floor_frame'||p.k==='tri_floor_frame'){add(slab(p.poly,LY(p.L)-T,T,.78),'frame');
+    const c=cen(p.poly);const inner=p.poly.map(([x,y])=>[c[0]+(x-c[0])*.8,c[1]+(y-c[1])*.8]);
+    if(p.fill==='floor_grill')add(slab(inner,LY(p.L)-T*.5,.02),'grill');
+    if(p.fill==='ladder_hatch'){add(slab(inner,LY(p.L)-T*.6,.06),'door');for(let i=0;i<5;i++)add(new THREE.BoxGeometry(.3,.03,.03),'frame',c[0],LY(p.L)-.2-i*.18,-c[1]);}}
+  else if(p.k==='roof'||p.k==='tri_roof'){if(p.flat){const big=p.poly.map(q=>q);add(slab(big,LY(p.L),.08),'wood');add(slab(big,LY(p.L)+.08,.02),'floor_wood');}
+    else add(slopeGeo(p.poly,LY(p.L),.5),tierMat(p.tier));}
+  else if(p.k==='spiral'){const c=cen(p.poly);add(new THREE.CylinderGeometry(.05,.05,1,8),'frame',c[0],LY(p.L)+.5,-c[1]);for(let i=0;i<8;i++){const gg=new THREE.BoxGeometry(.3,.05,.13);gg.translate(.15,0,0);const m=add(gg,floorMat(p.tier),c[0],LY(p.L)+(i+1)/8-.03,-c[1]);m.rotation.y=i*Math.PI/3.2;}}
+  else if(p.k==='ramp'){add(slopeGeo(p.poly,LY(p.L),p.hh||1),floorMat(p.tier));}
+  else if(p.k==='stairs'){const[a,b,c,d]=p.poly;const lp=(p1,p2,t)=>[p1[0]+(p2[0]-p1[0])*t,p1[1]+(p2[1]-p1[1])*t];
+    const pt=(u,v)=>lp(lp(a,b,u),lp(d,c,u),v);
+    for(let i=0;i<8;i++){const left=i<4,j=left?i:i-4,u0=left?0:.5,u1=left?.5:1,v0=left?j/4:1-(j+1)/4,v1=left?(j+1)/4:1-j/4;
+      add(slab([pt(u0,v0),pt(u1,v0),pt(u1,v1),pt(u0,v1)],LY(p.L)+(i+1)/8-.06,.06),floorMat(p.tier));}
+    add(slab([pt(.48,.0),pt(.52,0),pt(.52,1),pt(.48,1)],LY(p.L),.5),tierMat(p.tier));}
+  else if(p.e){const yb=p.dep?LY(p.L||0):LY(p.L);const[eg,L]=edgeGroup(p.e,p.dep&&p.L===0?0:yb);
+    if(p.k==='heww'){for(let i=0;i<11;i++){const x=(i+.5)*L/11,ht=1.9+((i*7)%3)*.06;const s=new THREE.Mesh(new THREE.CylinderGeometry(.085,.095,ht,8),baseMat('logs'));s.position.set(x,ht/2,0);eg.add(s);const tp=new THREE.Mesh(new THREE.ConeGeometry(.085,.22,8),baseMat('logs'));tp.position.set(x,ht+.11,0);eg.add(tp);}
+      [.45,1.45].forEach(y=>{const bm=new THREE.Mesh(new THREE.BoxGeometry(L,.08,.06),baseMat('logs'));bm.position.set(L/2,y,.1);eg.add(bm);});}
+    else if(p.k==='hesw'){addRects(eg,[[0,L,0,1.9]],'hesw',.35);}
+    else if(p.k==='chainlink'){addRects(eg,[[0,L,0,.75]],'chain',.02);[0,L].forEach(x=>{const po=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.8,6),baseMat('frame'));po.position.set(x,.4,0);eg.add(po);});}
+    else{const mk=p.k==='wall_frame'?'frame':tierMat(p.tier);addRects(eg,RECT[p.k](L),mk,T);
+      if(p.k==='wall_frame'||p.k==='doorway'||p.k==='window'){/* thin trim so openings read clearly */}
+      if(p.fill&&FILLR[p.fill])addRects(eg,FILLR[p.fill](L),null,p.fill==='embrasure'?T+.03:p.fill==='netting'?.02:.07);}
+    g.add(eg);}
+  else if(p.at){const[x,y]=p.at,yb=LY(p.L),z=-y;const mt=(c)=>baseMat(String(c));
+    const put=(geo,mk,px,py,pz)=>add(geo,mk,x+px,yb+py,z+pz);
+    switch(p.k){
+     case 'tc':put(new THREE.BoxGeometry(.34,.5,.22),'wood',0,.25,0);put(new THREE.BoxGeometry(.38,.05,.26),String(0x4a2f18),0,.52,0);put(new THREE.BoxGeometry(.26,.1,.2),String(0x2d5aa0),0,.6,0);put(new THREE.BoxGeometry(.3,.02,.005),String(0xd8d0bc),0,.35,-.112);break;
+     case 'turret':put(new THREE.CylinderGeometry(.05,.18,.28,6),'frame',0,.14,0);put(new THREE.BoxGeometry(.26,.2,.26),'metal',0,.38,0);{const th=p.out?Math.atan2(x,-y):Math.atan2(-x,y);const bl=put(new THREE.CylinderGeometry(.025,.025,.36,8).rotateX(Math.PI/2),String(0x111111),Math.sin(th)*.26,.4,Math.cos(th)*.26);bl.rotation.y=th;put(new THREE.SphereGeometry(.03,8,6),String(0xff3030),Math.sin(th)*.12,.48,Math.cos(th)*.12);}break;
+     case 'furnace':put(new THREE.CylinderGeometry(.3,.42,.9,8),'stone',0,.45,0);put(new THREE.CylinderGeometry(.09,.11,.5,8),'stone',0,1.1,0);put(new THREE.BoxGeometry(.24,.2,.05),String(0xff7a1a),0,.25,.4);break;
+     case 'windmill':put(new THREE.CylinderGeometry(.04,.08,2.2,8),'frame',0,1.1,0);put(new THREE.BoxGeometry(.14,.14,.3),'metal',0,2.2,0);for(let i=0;i<3;i++){const bl=put(new THREE.BoxGeometry(.07,.9,.02),'wood',0,2.2,.17);bl.geometry.translate(0,.45,0);bl.rotation.z=i*2.094;}break;
+     case 'sam':put(new THREE.CylinderGeometry(.18,.22,.2,10),'frame',0,.1,0);put(new THREE.BoxGeometry(.36,.22,.3),'metal',0,.35,0);for(let i=0;i<4;i++)put(new THREE.CylinderGeometry(.04,.04,.3,8).rotateX(Math.PI/2.6),String(0xd8d8d0),(i%2?.08:-.08),.38+(i>1?.08:0),.12);break;
+     case 'bed':put(new THREE.BoxGeometry(.34,.1,.62),'wood',0,.07,0);put(new THREE.BoxGeometry(.32,.06,.55),String(0x6d6b4a),0,.14,.02);break;
+     case 'box':put(new THREE.BoxGeometry(.42,.26,.25),'wood',0,.13,0);break;
+     case 'locker':put(new THREE.BoxGeometry(.4,.75,.2),'metal',0,.375,0);break;
+     case 'battery':put(new THREE.BoxGeometry(.3,.26,.18),String(0x2f6b42),0,.13,0);break;
+     case 'jump':put(new THREE.BoxGeometry(.42,.26,.25),'wood',0,.13,0);put(new THREE.BoxGeometry(.42,.26,.25),'wood',0,.39,0);break;
+     case 'vending':put(new THREE.BoxGeometry(.4,.8,.3),String(0x3a6ea5),0,.4,0);put(new THREE.BoxGeometry(.3,.38,.02),String(0xbfe3ff),0,.52,-.16);break;
+     case 'barricade':put(new THREE.BoxGeometry(.9,.42,.1),'metal',0,.21,0);break;}}
+  if(p.poly&&/foundation|floor/.test(p.k)){const y=p.k.includes('foundation')?FH+.014:LY(p.L)+.008;outline(g,p.poly,y,tri(p.poly)?SHC.tri:SHC.sq,.1,.08);const c=cen(p.poly);const fm=new THREE.Mesh(slab(p.poly.map(q=>[c[0]+(q[0]-c[0])*.9,c[1]+(q[1]-c[1])*.9]),y-.004,.01),new THREE.MeshBasicMaterial({color:tri(p.poly)?SHC.tri:SHC.sq,transparent:true,opacity:.42,depthWrite:false}));fm.userData.outline=true;fm.userData.fill=true;g.add(fm);}
+  g.traverse(o=>{if(o.isMesh){o.userData.p=p;o.castShadow=!o.userData.outline;o.receiveShadow=!o.userData.outline;}});
+  return g;}
+
+const objs=P.map(p=>{const o=build(p);o.userData.p=p;o.userData.mats=[];
+  o.traverse(m=>{if(m.isMesh){m.material=m.material.clone();o.userData.mats.push(m);}});scene.add(o);return o;});
+
+/* placement numbers on every new square and triangle */
+function numTex(n,isTri){const c=document.createElement('canvas');c.width=c.height=96;const g=c.getContext('2d');
+  g.fillStyle=isTri?'#ffa31a':'#2f8fff';g.strokeStyle='#0b0d10';g.lineWidth=5;g.beginPath();
+  if(isTri){g.moveTo(48,6);g.lineTo(91,86);g.lineTo(5,86);g.closePath();}else g.roundRect(10,10,76,76,10);g.fill();g.stroke();
+  g.fillStyle=isTri?'#1a1206':'#fff';g.font='bold '+(n>9?34:40)+'px Barlow Condensed, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,48,isTri?60:50);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+const NUMS=[];{const per={};P.forEach(p=>{if(p.poly&&/foundation|floor/.test(p.k)){const lk=p.step+'|'+(p.k.includes('foundation')?0:p.L);per[lk]=(per[lk]||0)+1;p.num=per[lk];
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:numTex(p.num,tri(p.poly)),depthTest:false,transparent:true}));
+  sp.position.copy(W3(cen(p.poly),(p.k.includes('foundation')?FH:LY(p.L))+.14));sp.scale.set(.26,.26,1);sp.renderOrder=9;sp.userData.p=p;scene.add(sp);NUMS.push(sp);}});}
+/* the star core outline on the ground */
+function lblTex(txt,col){const c=document.createElement('canvas');c.width=512;c.height=80;const g=c.getContext('2d');g.fillStyle=col;g.beginPath();g.roundRect(4,4,504,72,16);g.fill();
+  g.fillStyle='#0b0d10';g.font='bold '+(txt.length>25?30:40)+'px Barlow Condensed, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,256,42);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+const guide=new THREE.Group();{const m=new THREE.MeshBasicMaterial({color:SHC.core});starOut.forEach(([p,q])=>{const A3=W3(p,FH+.03),B3=W3(q,FH+.03);const bx=new THREE.Mesh(new THREE.BoxGeometry(A3.distanceTo(B3)+.07,.025,.07),m);bx.position.copy(A3).add(B3).multiplyScalar(.5);bx.rotation.y=-Math.atan2(B3.z-A3.z,B3.x-A3.x);guide.add(bx);});}scene.add(guide);
+const GUIDE_FROM=SUBS.findIndex(s=>s.t==='Back spikes')+1,GUIDE_TO=SUBS.findIndex(s=>s.t==='Floor 2 star roof: front')+1;
+const guideLbl=new THREE.Sprite(new THREE.SpriteMaterial({map:lblTex('THE STAR: 29 SQUARES AND TRIANGLES','#22d3ee'),depthTest:false,transparent:true}));guideLbl.position.copy(W3([0,-3.1],.4));guideLbl.scale.set(1.7,1.7*80/512,1);guideLbl.renderOrder=11;scene.add(guideLbl);
+/* building pieces per step (foundations, walls, floors, roofs, stairs, ramps) */
+const BLOCK=p=>!p.dep;
+const blockCount=st=>P.filter(p=>p.step===st&&BLOCK(p)).length;
+window.__verify=()=>{const iss=[];const add=(st,msg)=>iss.push(st+': '+msg);
+ const LV=p=>p.k.includes('foundation')?0:p.L;const isF=p=>p.poly&&/foundation/.test(p.k);const isFl=p=>p.poly&&/floor/.test(p.k);
+ const fin=s=>P.filter(p=>live(p,s));const S=STEPS.length;
+ const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ /* A/B proportions */
+ P.forEach(p=>{if(p.poly&&!p.dep){const n=p.poly.length;const es=edgesOf(p.poly);
+   if(n===4||n===3)es.forEach(([a,b])=>{if(Math.abs(d(a,b)-1)>2e-3)add(p.step,`${p.k} side ${d(a,b).toFixed(3)} not 1 foundation (3m)`);});else add(p.step,`${p.k} has ${n} sides`);
+   if(n===4){for(let i=0;i<4;i++){const a=p.poly[i],b=p.poly[(i+1)%4],c=p.poly[(i+2)%4];const dot=(a[0]-b[0])*(c[0]-b[0])+(a[1]-b[1])*(c[1]-b[1]);if(Math.abs(dot)>2e-3)add(p.step,`${p.k} corner not square`);}}}
+  if(p.e&&!p.dep&&Math.abs(d(...p.e)-1)>2e-3)add(p.step,`${p.k} length ${d(...p.e).toFixed(3)}`);});
+ /* evaluate at every step the state that exists */
+ for(let s=1;s<=S;s++){const L=fin(s);const cur=P.filter(p=>p.step===s);
+  const cells=(lv)=>L.filter(p=>p.poly&&!p.dep&&(isF(p)?0:(/floor|stairs|spiral|ramp/.test(p.k)?p.L:-9))===lv&&!/stairs|spiral|ramp/.test(p.k));
+  const onEdge=(e,polys)=>polys.some(q=>edgesOf(q.poly).some(f=>kE(...f)===kE(...e)));
+  cur.forEach(p=>{
+   if(p.e&&!p.dep){const base=p.L===0?L.filter(isF):cells(p.L);const wb=L.some(w=>w.e&&!w.dep&&w.L===p.L-1&&!/half_wall|low_wall/.test(w.k)&&kE(...w.e)===kE(...p.e));if(!onEdge(p.e,base)&&!wb)add(s,`${p.k} on floor ${p.L+1} has nothing under it to stand on`);}
+   if(isFl(p)&&p.L>=1){const below=L.filter(w=>w.e&&!w.dep&&w.L===p.L-1&&!/half_wall|low_wall/.test(w.k));const ok=edgesOf(p.poly).some(e=>below.some(w=>kE(...w.e)===kE(...e)));
+     if(!ok){const nb=cells(p.L).filter(q=>q!==p&&edgesOf(q.poly).some(e=>edgesOf(p.poly).some(f=>kE(...e)===kE(...f))));if(!nb.length)add(s,`${p.k} on floor ${p.L+1} has no wall under any edge and no floor beside it`);}}
+   if(/roof/.test(p.k)){const below=L.filter(w=>w.e&&!w.dep&&w.L===p.L-1&&!/half_wall|low_wall/.test(w.k));if(!edgesOf(p.poly).some(e=>below.some(w=>kE(...w.e)===kE(...e))))add(s,`roof has no full wall under it`);}
+   if(p.k==='stairs'&&p.poly.length!==4)add(s,'U stairs need a square');
+   if(p.k==='spiral'&&p.poly.length!==3)add(s,'triangle spiral stairs need a triangle');
+   if(p.k==='ramp'&&p.poly.length!==4)add(s,'ramps only fit squares');
+   if(/stairs|spiral|ramp/.test(p.k)){const c=cen(p.poly);const hasBase=L.some(q=>q.poly&&!q.dep&&(isF(q)?0:/floor/.test(q.k)?q.L:-9)===p.L&&pip(c,q.poly));const onStairs=L.some(q=>/stairs|spiral/.test(q.k)&&q.L===p.L-1&&pip(c,q.poly));if(!hasBase&&!onStairs)add(s,`${p.k} has no floor under it`);}
+   const fills={door:'doorway',double_door:'doorway',garage_door:'wall_frame',embrasure:'window',ladder_hatch:/floor_frame/,floor_grill:/floor_frame/};
+   if(p.fill){const need=fills[p.fill];if(need&&!(need instanceof RegExp?need.test(p.k):p.k===need))add(s,`${p.fill} placed in a ${p.k}`);}
+   if(p.dep&&p.at&&!['hesw','chainlink'].includes(p.k)){const lv=p.L||0;const ok=L.some(q=>q.poly&&!q.dep&&(isF(q)?0:/floor/.test(q.k)&&!/frame/.test(q.k)?q.L:-9)===lv&&pip(p.at,q.poly));if(!ok)add(s,`${p.k} on floor ${lv+1} is not standing on a floor`);}
+  });
+  /* stairs need open space above, at the end state */
+  if(s===S)L.filter(p=>/stairs|spiral/.test(p.k)).forEach(p=>{const c=cen(p.poly);const blk=L.find(q=>q.poly&&!q.dep&&/floor/.test(q.k)&&!/frame/.test(q.k)&&q.L===p.L+1&&pip(c,q.poly));if(blk)add(p.step,`${p.k} at floor ${p.L+1} is capped by a floor above`);});
+  /* overlaps at this step */
+  const lvls={};L.filter(p=>p.poly&&!p.dep&&!/stairs|spiral|ramp/.test(p.k)).forEach(p=>{const k=(/roof/.test(p.k)?'r':'f')+(isF(p)?0:p.L);(lvls[k]=lvls[k]||[]).push(p);});
+  Object.values(lvls).forEach(arr=>{for(let i=0;i<arr.length;i++)for(let j=i+1;j<arr.length;j++)if((arr[i].step===s||arr[j].step===s)&&overlap(arr[i].poly,arr[j].poly))add(s,`${arr[i].k} overlaps ${arr[j].k} (step ${arr[i].step}/${arr[j].step})`);});
+ }
+ /* buildings */
+ const F=fin(S).filter(isF);const par=F.map((_,i)=>i);const fd=i=>par[i]===i?i:(par[i]=fd(par[i]));
+ for(let i=0;i<F.length;i++)for(let j=i+1;j<F.length;j++)if(edgesOf(F[i].poly).some(e=>edgesOf(F[j].poly).some(f=>kE(...e)===kE(...f))))par[fd(i)]=fd(j);
+ const comp={};F.forEach((p,i)=>{(comp[fd(i)]=comp[fd(i)]||[]).push(p);});const cs=Object.values(comp);
+ const gaps=[];for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++){let m=9;cs[i].forEach(a=>cs[j].forEach(b=>a.poly.forEach(x=>b.poly.forEach(y=>{m=Math.min(m,d(x,y));}))));if(m<.35)gaps.push(`${cs[i].length} pc bldg step ${cs[i][0].step} and ${cs[j].length} pc bldg step ${cs[j][0].step} only ${(m*3).toFixed(2)}m apart`);}
+ return {issues:[...new Set(iss)],buildings:cs.map(c=>c.length+' foundations, first in step '+Math.min(...c.map(p=>p.step))),gaps};};
+
+window.__stepCounts=()=>STEPS.map((s,i)=>[i+1,s.t,blockCount(i+1)]);
+window.__dump=(st)=>P.filter(p=>p.step===st||p.gone===st).map(p=>({k:p.k,num:p.num,L:p.L,gone:p.gone===st,c:p.poly?cen(p.poly).map(v=>+v.toFixed(2)):p.e?mid(...p.e).map(v=>+v.toFixed(2)):p.at,fill:p.fill,note:p.note||p.where}));
+window.__ovl=()=>{const F=P.filter(p=>/foundation/.test(p.k)&&!p.gone);const o=[];for(let i=0;i<F.length;i++)for(let j=i+1;j<F.length;j++)if(overlap(F[i].poly,F[j].poly))o.push([F[i].step,F[j].step,cen(F[i].poly).map(v=>+v.toFixed(2))]);return o;};
+/* see through */
+const XRAY=new Set();
+const rmHTML=l=>{const m=new Map();l.forEach(p=>{const n=(p.tier?cap(p.tier)+' ':'')+NAMES[p.k]+(p.fill?' + '+NAMES[p.fill]:'');m.set(n,(m.get(n)||0)+1);});return [...m].map(([n,v])=>`<tr><td>${n.replace(/</g,'&lt;')}</td><td class="n">${v}</td></tr>`).join('');};
+/* top down shape map (SVG) */
+let planL=null,planStep=null;
+const isCell=p=>p.poly&&/foundation|floor|stairs|spiral|ramp/.test(p.k);
+function drawPlan(){const svg=$('plan');
+  const stepLv=[...new Set(P.filter(p=>p.step===cur&&(isCell(p)||(p.e&&!p.dep)||/roof/.test(p.k))).map(p=>p.k.includes('foundation')?0:/roof/.test(p.k)?p.L-1:p.L))].sort((a,b)=>a-b);
+  if(planStep!==cur||!stepLv.includes(planL)){planL=stepLv.length?stepLv[0]:0;planStep=cur;}
+  $('sLv').innerHTML=stepLv.map(L=>`<button data-l="${L}" class="${L===planL?'on':''}">${L===0?'Ground floor':'Floor '+(L+1)}</button>`).join('');
+  const lvOf=p=>p.k.includes('foundation')?0:p.L;
+  const cells=P.filter(p=>isCell(p)&&live(p,cur)&&lvOf(p)===planL);
+  const walls=P.filter(p=>p.e&&!p.dep&&live(p,cur)&&p.L===planL);
+  const fences=P.filter(p=>p.e&&p.dep&&live(p,cur)&&(p.L||0)===planL&&/heww|hesw/.test(p.k));
+  const pts=[];cells.forEach(p=>pts.push(...p.poly));walls.forEach(p=>pts.push(...p.e));if(!pts.length){svg.innerHTML='';return;}
+  const np=[];P.filter(p=>(p.step===cur||p.gone===cur)&&!p.dep&&(p.poly?(p.k.includes('foundation')?0:/roof/.test(p.k)?p.L-1:p.L)===planL:p.L===planL)).forEach(p=>np.push(...(p.poly||p.e)));
+  const zp=np.length?np:pts;
+  let x0=Math.min(...zp.map(q=>q[0])),x1=Math.max(...zp.map(q=>q[0])),y0=Math.min(...zp.map(q=>q[1])),y1=Math.max(...zp.map(q=>q[1]));
+  if(np.length){const pad=Math.max(1.6,3.2-Math.max(x1-x0,y1-y0)/2);x0-=pad;x1+=pad;y0-=pad;y1+=pad;}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,half=Math.max(x1-x0,y1-y0)/2+.45;const sc=500/(2*half);
+  const X=q=>((q[0]-cx)*sc+250).toFixed(1),Y=q=>((cy-q[1])*sc+250).toFixed(1);
+  const path=poly=>'M'+poly.map(q=>X(q)+','+Y(q)).join('L')+'Z';
+  let o='';
+  fences.forEach(p=>{o+=`<line x1="${X(p.e[0])}" y1="${Y(p.e[0])}" x2="${X(p.e[1])}" y2="${Y(p.e[1])}" stroke="#7a5a33" stroke-width="5" stroke-dasharray="3 3"/>`;});
+  cells.forEach(p=>{const t=tri(p.poly),nw=p.step===cur,frame=/frame/.test(p.k)||p.tier==='twig',st=p.k==='stairs'||p.k==='spiral';if(p.tier==='twig'){o+=`<path d="${path(p.poly)}" fill="${nw?'#d9b27a44':'#d9b27a1a'}" stroke="#d9b27a" stroke-width="${nw?3:2}" stroke-dasharray="6 4"/><text x="${X(cen(p.poly))}" y="${+Y(cen(p.poly))+(nw?22:5)}" text-anchor="middle" font-size="12" fill="#d9b27a" font-weight="700">twig</text>`;return;}
+    const col=t?'#ffa31a':'#2f8fff';
+    o+=`<path d="${path(p.poly)}" fill="${nw?(t?'#ffa31a55':'#2f8fff55'):'#ffffff0d'}" stroke="${nw?col:(t?'#8a6a3a':'#3d5f86')}" stroke-width="${nw?3:1.6}" stroke-linejoin="round" ${frame?'stroke-dasharray="6 4"':''}/>`;
+    if(/Peek down/.test(p.note||''))o+=`<text x="${X(cen(p.poly))}" y="${+Y(cen(p.poly))-8}" text-anchor="middle" font-size="11" fill="#7fd0ff" font-weight="700">peek down</text>`;
+    if(st||p.k==='ramp')o+=`<text x="${X(cen(p.poly))}" y="${+Y(cen(p.poly))+(st?5:20)}" text-anchor="middle" font-size="13" fill="${st?'#d7b6ff':'#e9e2d4'}" font-weight="700">${st?'stairs up':'ramp'}</text>`;
+    if(p.fill==='ladder_hatch'&&!p.jump)o+=`<text x="${X(cen(p.poly))}" y="${+Y(cen(p.poly))+20}" text-anchor="middle" font-size="12" fill="#d7b6ff" font-weight="700">hatch up</text>`;});
+  P.filter(p=>/roof/.test(p.k)&&live(p,cur)&&p.L-1===planL).forEach(p=>{const nw=p.step===cur;o+=`<path d="${path(p.poly)}" fill="${nw?'#b06cff44':'#b06cff14'}" stroke="#b06cff" stroke-width="${nw?3:1.5}" stroke-dasharray="3 3"/><text x="${X(cen(p.poly))}" y="${+Y(cen(p.poly))+18}" text-anchor="middle" font-size="11" fill="#d7b6ff" font-weight="700">roof</text>`;});
+  P.filter(p=>p.k==='chainlink'&&live(p,cur)&&(p.L||0)===planL).forEach(p=>{o+=`<line x1="${X(p.e[0])}" y1="${Y(p.e[0])}" x2="${X(p.e[1])}" y2="${Y(p.e[1])}" stroke="#9fd3ff" stroke-width="5" stroke-dasharray="2 3"/>`;});
+  P.filter(p=>(p.k==='vending'||p.k==='jump')&&live(p,cur)&&(p.L||0)===planL).forEach(p=>{o+=`<rect x="${+X(p.at)-26}" y="${+Y(p.at)-9}" width="52" height="18" rx="5" fill="#b78de8"/><text x="${X(p.at)}" y="${+Y(p.at)+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1206">JUMP UP</text>`;});
+  P.filter(p=>p.k==='turret'&&live(p,cur)&&(p.L||0)===planL).forEach(p=>{o+=`<circle cx="${X(p.at)}" cy="${Y(p.at)}" r="9" fill="#ff3b30" stroke="#0b0d10" stroke-width="2"/><text x="${X(p.at)}" y="${+Y(p.at)+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">T</text>`;});
+  walls.forEach(p=>{const nw=p.step===cur;const a=p.e[0],b=p.e[1];const lerp=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    const ln=(u,v,c,w,d='')=>`<line x1="${X(lerp(u))}" y1="${Y(lerp(u))}" x2="${X(lerp(v))}" y2="${Y(lerp(v))}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${d}/>`;
+    const c=nw?'#ffffff':'#9a958a',w=nw?6:4;
+    if(p.k==='wall'||p.k==='half_wall'||p.k==='low_wall')o+=ln(0,1,c,w,p.k!=='wall'?'stroke-dasharray="4 4"':'');
+    else if(p.k==='doorway'){o+=ln(0,.3,c,w)+ln(.7,1,c,w);}
+    else if(p.k==='window'){o+=ln(0,.33,c,w)+ln(.67,1,c,w)+ln(.33,.67,'#7fd0ff',2);}
+    else if(p.k==='wall_frame'){o+=ln(0,.08,c,w)+ln(.92,1,c,w);}
+    if(p.door){const m=lerp(.5);const dc=p.doorKind==='wood_door'?'#c98a3a':p.doorKind==='garage_door'?'#5fb0e8':'#ffb43a';
+      o+=ln(.3,.7,dc,8)+`<rect x="${+X(m)-15}" y="${+Y(m)-11}" width="30" height="20" rx="5" fill="${dc}"/><text x="${X(m)}" y="${+Y(m)+4}" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1206">D${p.door}</text>`;}});
+  cells.filter(p=>p.step===cur&&p.num&&!/stairs/.test(p.k)).forEach(p=>{const c=cen(p.poly);
+    o+=`<text x="${X(c)}" y="${+Y(c)+6}" text-anchor="middle" font-size="${Math.max(12,Math.min(20,sc*.28))}" font-weight="700" fill="#fff" stroke="#0b0d10" stroke-width="3" paint-order="stroke">${p.num}</text>`;});
+  P.filter(p=>p.gone===cur&&!p.dep&&(p.e?p.L===planL:(p.poly&&lvOf(p)===planL))).forEach(p=>{
+    if(p.e)o+=`<line x1="${X(p.e[0])}" y1="${Y(p.e[0])}" x2="${X(p.e[1])}" y2="${Y(p.e[1])}" stroke="#ff3b30" stroke-width="7" stroke-dasharray="7 5" stroke-linecap="round"/>`;
+    else o+=`<path d="${path(p.poly)}" fill="#ff3b3033" stroke="#ff3b30" stroke-width="3" stroke-dasharray="7 5"/>`;
+    const c=p.e?mid(p.e[0],p.e[1]):cen(p.poly);o+=`<text x="${X(c)}" y="${+Y(c)+6}" text-anchor="middle" font-size="18" font-weight="700" fill="#ff3b30" stroke="#0b0d10" stroke-width="3" paint-order="stroke">X</text>`;});
+  o+=`<text x="250" y="494" text-anchor="middle" font-size="14" fill="#a39d90">front</text>`;
+  svg.setAttribute('viewBox','0 0 500 500');svg.innerHTML=o;}
+document.getElementById('sLv').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b)return;planL=+b.dataset.l;planStep=cur;cut=Math.min(9,planL+1);document.getElementById('cutr').value=cut;document.getElementById('cutv').textContent=cutNames[cut];apply();});
+
+/* door tags */
+function tagTex(n,kind){const c=document.createElement('canvas');c.width=128;c.height=64;const g=c.getContext('2d');
+  g.fillStyle=kind==='wood_door'?'#c98a3a':kind==='garage_door'?'#5fb0e8':kind==='ladder_hatch'?'#b78de8':'#ffb43a';
+  g.beginPath();g.roundRect(4,4,120,56,14);g.fill();g.fillStyle='#1a1206';g.font='bold 36px Barlow Condensed, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('D'+n,64,34);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+const tags=DOORS.map(p=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tagTex(p.door,p.doorKind),depthTest:false,transparent:true}));
+  let pos;if(p.e){const a=p.e[0],b=p.e[1];pos=W3(mid(a,b),LY(p.L)+(p.doorKind==='garage_door'?.55:.5));}else{pos=W3(cen(p.poly),LY(p.L)+.15);}
+  s.position.copy(pos);s.scale.set(.56,.28,1);s.renderOrder=10;s.userData.p=p;scene.add(s);p.tagPos=pos;return s;});
+
+const UPS=[];P.forEach(p=>{let t=null,pos=null,L=p.L||0;
+  if(p.k==='stairs'||p.k==='spiral'){t='STAIRS UP TO '+FL(L+1).toUpperCase();pos=cen(p.poly);}
+  else if(p.k==='jump'){t='JUMP UP TO '+FL(L+1).toUpperCase();pos=p.at;}
+  else if(p.fill==='ladder_hatch'&&!p.jump){t='HATCH UP TO '+(L>=4?'THE ROOF':FL(L).toUpperCase());pos=cen(p.poly);L=L-1;}
+  else if(p.k==='vending'){t='JUMP UP';pos=p.at;}
+  if(!t)return;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:lblTex(t,'#b78de8'),depthTest:false,transparent:true}));
+  sp.position.copy(W3(pos,LY(L)+(p.k==='vending'||p.k==='jump'?1.05:.75)));sp.scale.set(1.05,1.05*80/512,1);sp.renderOrder=10;sp.userData={p,L};scene.add(sp);UPS.push(sp);});
+document.getElementById('legend').innerHTML=[['Stone',TX.stone],['Sheet metal',TX.metal],['Wood',TX.wood]].map(([n,t])=>`<span><i style="background:url(${t.image.toDataURL()}) center/300%"></i>${n}</span>`).join('')+
+  '<span><i style="background:#ffb43a"></i>Door</span><span><i style="background:#5fb0e8"></i>Garage door</span><span><i style="background:#c98a3a"></i>Wood door</span><span><i style="background:#b78de8"></i>Hatch</span>';
+
+/* ================= UI state ================= */
+let cur=1,cut=9;const $=id=>document.getElementById(id);
+const stepsEl=$('steps');
+const mmss=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+stepsEl.innerHTML=STEPS.map((s,i)=>`<button data-i="${i+1}"><b>${i+1}. ${s.t}</b>${s.ph.replace(/ \(.*\)/,'')}</button>`).join('');
+const doorName=p=>NAMES[p.doorKind];
+const doorLi=(p,isNew)=>`<li><button data-d="${p.door}"><span class="tag${isNew?' new':''}">D${p.door}</span><span><b>${doorName(p)}</b><small>${(p.where||'').replace(/</g,'&lt;')} · ${FL(p.L)}${p.gone?` · sealed in step ${p.gone}`:''}</small></span></button></li>`;
+function apply(){
+  const shapes=$('shapes').checked,ghost=$('ghost').checked,only=$('only').checked,glow=$('glow').checked,showTags=$('doors').checked;
+  objs.forEach(o=>{const p=o.userData.p;const lv=p.L||0;
+    const removing=p.gone===cur,removed=p.gone&&cur>p.gone,future=p.step>cur,isCur=p.step===cur,xr=XRAY.has(p);
+    o.visible=!removed&&lv<cut&&(!future||ghost)&&(!only||isCur||removing);
+    o.userData.mats.forEach(m=>{const mt=m.material;
+      if(future){mt.transparent=true;mt.opacity=.06;mt.depthWrite=false;if(mt.emissive)mt.emissive.setHex(0);m.castShadow=false;}
+      else{const base=MATS_T.has(mt.map);mt.transparent=base;mt.opacity=1;mt.depthWrite=true;m.castShadow=true;
+        if(mt.emissive){mt.emissive.setHex(isCur&&glow?0xff8a10:0);mt.emissiveIntensity=isCur&&glow?.13:0;}}
+      if(m.userData.fill){m.visible=shapes&&isCur;mt.transparent=true;mt.opacity=.42;mt.depthWrite=false;}else if(m.userData.outline)m.visible=shapes&&(!future||isCur);
+      if(removing&&!future&&!m.userData.outline){mt.transparent=true;mt.opacity=.55;mt.depthWrite=false;if(mt.emissive){mt.emissive.setHex(0xff1a1a);mt.emissiveIntensity=.9;}}
+      if(xr&&!future){mt.transparent=true;mt.opacity=m.userData.outline?.25:.12;mt.depthWrite=false;m.castShadow=false;}});});
+  const rm=P.filter(p=>p.gone===cur);$('rmBand').hidden=!rm.length;$('sRemove').innerHTML=rmHTML(rm);
+  $('xrayN').textContent=XRAY.size?`(${XRAY.size})`:'';
+  drawPlan();
+  NUMS.forEach(sp=>{const p=sp.userData.p;const lv=p.k.includes('foundation')?0:p.L;sp.visible=shapes&&p.step===cur&&lv===planL&&lv<cut&&!(p.gone&&cur>=p.gone);});
+  guide.visible=shapes&&cut>=1&&cur>=GUIDE_FROM;guideLbl.visible=shapes&&cur>=GUIDE_FROM&&cur<=GUIDE_TO;
+  UPS.forEach(s=>{const {p,L}=s.userData;s.visible=showTags&&live(p,cur)&&L<cut&&(!only||p.step===cur);});
+  tags.forEach(s=>{const p=s.userData.p;s.visible=showTags&&live(p,cur)&&(p.L||0)<cut&&(!only||p.step===cur);});
+  [...stepsEl.children].forEach((b,i)=>{b.classList.toggle('on',i+1===cur);b.classList.toggle('done',i+1<cur);});
+  {const b=stepsEl.children[cur-1];stepsEl.scrollTo({left:b.offsetLeft-stepsEl.clientWidth/2+b.clientWidth/2,behavior:'smooth'});}
+  const s=STEPS[cur-1];$('sKick').textContent=`Step ${cur} of ${STEPS.length} · ${s.ph} · ${blockCount(cur)} pieces to place`;$('sTitle').textContent=s.t;
+  
+  $('sHow').innerHTML=s.how.map(h=>`<li>${h.replace(/</g,'&lt;')}</li>`).join('');
+  const sp=P.filter(p=>p.step===cur);
+  const sd=DOORS.filter(p=>p.step===cur);$('sDoors').innerHTML=sd.length?sd.map(p=>doorLi(p,true)).join(''):'<li class="note">No new doors in this step.</li>';
+  $('aDoors').innerHTML=DOORS.filter(p=>live(p,cur)).map(p=>doorLi(p,p.step===cur)).join('');
+  $('sMats').innerHTML=matHTML(costOf(sp));
+  const run=costOf(P.filter(p=>p.step<=cur));$('sRun').textContent=MATN.filter(([k])=>run[k]).map(([k,l])=>`${fmt(run[k])} ${l.toLowerCase()}`).join(', ');
+  $('sPieces').innerHTML=rowsHTML(sp);
+  $('prev').disabled=cur===1;$('next').disabled=cur===STEPS.length;
+  try{localStorage.setItem('ef-step',cur)}catch(e){}}
+const MATS_T=new Set([TX.grill,TX.net,TX.chain,TX.twig]);
+function frameStep(){if(!$('auto').checked)return;const bb=new THREE.Box3();objs.forEach(o=>{if(o.userData.p.step===cur&&o.visible)bb.expandByObject(o);});if(bb.isEmpty())return;
+  const c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3()).length();const dir=cam.position.clone().sub(ctl.target);if(dir.y<2)dir.y=2;dir.normalize();
+  const dist=Math.max(5,sz*1.15+2.5);flyTo(c.clone().add(dir.multiplyScalar(dist)),c);}
+function go(n){const ch=n!==cur;cur=Math.max(1,Math.min(STEPS.length,n));if(ch&&cut!==9){cut=9;$('cutr').value=9;$('cutv').textContent=cutNames[9];}apply();if(ch||first){first=false;frameStep();}}
+let first=true;
+stepsEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i)});
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+['ghost','only','glow','doors','shapes'].forEach(id=>$(id).onchange=apply);
+$('xreset').onclick=()=>{XRAY.clear();apply();};
+$('xray').onchange=()=>{renderer.domElement.style.cursor=$('xray').checked?'crosshair':'';$('tip').style.display='none';};
+const cutNames=['','ground floor only','up to floor 2','up to floor 3','up to floor 4','up to floor 5','up to floor 6','up to floor 7','up to floor 8','whole base'];
+$('cutr').oninput=e=>{cut=+e.target.value;$('cutv').textContent=cutNames[cut];apply();};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1);});
+const panes={tStep:'stepPane',tDoors:'doorPane',tAll:'allPane'};
+Object.keys(panes).forEach(id=>$(id).onclick=()=>{Object.entries(panes).forEach(([b,pn])=>{$(b).classList.toggle('on',b===id);$(pn).hidden=b!==id;});});
+{const v=window.__verify();$('vRes').innerHTML=(v.issues.length?`<b style="color:#ff5a4a">${v.issues.length} problems:</b> `+v.issues.join('; '):'<b style="color:#7fae5a">0 problems found.</b>')+` The base is ${v.buildings.length} separate buildings: the main base (${v.buildings[0]}), plus 3 wide gap spacers and 3 external TCs.`;}
+$('aMats').innerHTML=matHTML(costOf(P.filter(p=>live(p,STEPS.length))));$('aPieces').innerHTML=rowsHTML(P.filter(p=>live(p,STEPS.length)));
+
+/* camera moves */
+let fly=null;
+function flyTo(pos,target,dur=900){fly={t0:performance.now(),dur,p0:cam.position.clone(),t0v:ctl.target.clone(),p1:pos,t1:target};}
+$('camIso').onclick=()=>flyTo(new THREE.Vector3(19,17,26),new THREE.Vector3(0,2,-1));
+$('camTop').onclick=()=>flyTo(new THREE.Vector3(0,52,.01),new THREE.Vector3(0,0,0));
+$('camFront').onclick=()=>flyTo(new THREE.Vector3(0,6,30),new THREE.Vector3(0,3,0));
+let pulse=null;
+document.querySelector('.side').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;const p=DOORS.find(d=>d.door===+b.dataset.d);
+  const t=p.tagPos.clone();const dir=t.clone().setY(0);if(dir.length()<.1)dir.set(0,0,1);dir.normalize();
+  const lv=(p.L||0)+1;if(cut<lv+1){cut=Math.min(9,lv+1);$('cutr').value=cut;$('cutv').textContent=cutNames[cut];}
+  apply();flyTo(t.clone().add(dir.multiplyScalar(4.5)).add(new THREE.Vector3(0,2.2,0)),t);pulse={p,t0:performance.now()};});
+
+/* picking */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(),tip=$('tip');let downAt=null;
+renderer.domElement.addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;
+  const r=renderer.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam);
+  const xm=$('xray').checked;
+  const hit=ray.intersectObjects(objs.filter(o=>o.visible),true).find(h=>h.object.visible&&(xm?h.object.userData.p.step<=cur&&!h.object.userData.outline:h.object.material.opacity>.2));
+  if(xm){if(hit){const p=hit.object.userData.p;XRAY.has(p)?XRAY.delete(p):XRAY.add(p);apply();}return;}
+  if(!hit){tip.style.display='none';return;}
+  const p=hit.object.userData.p;tip.textContent='';
+  const b=document.createElement('b');b.textContent=(p.door?`D${p.door} · `:'')+(p.tier?cap(p.tier)+' ':'')+NAMES[p.k]+(p.fill?' + '+NAMES[p.fill]:'');tip.append(b);
+  const s=document.createElement('div');s.style.color='var(--dim)';s.textContent=`Step ${p.step} · ${p.k.includes('foundation')?'ground':FL(p.L||0)}${p.where?' · '+p.where:p.note?' · '+p.note:''}`;tip.append(s);
+  tip.style.display='block';tip.style.left=Math.min(e.clientX-r.left+12,r.width-280)+'px';tip.style.top=(e.clientY-r.top+12)+'px';});
+
+function size(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+const ro=new ResizeObserver(size);ro.observe(view);size();
+cam.position.set(16,14,22);ctl.target.set(0,2,0);
+$('loading').remove();
+let saved=1;try{saved=+localStorage.getItem('ef-step')||1}catch(e){}
+go(saved);
+renderer.setAnimationLoop(now=>{
+  if(fly){const k=Math.min(1,(now-fly.t0)/fly.dur),e=k<.5?2*k*k:1-(-2*k+2)**2/2;cam.position.lerpVectors(fly.p0,fly.p1,e);ctl.target.lerpVectors(fly.t0v,fly.t1,e);if(k>=1)fly=null;}
+  if(pulse){const k=(now-pulse.t0)/1800;const tg=tags.find(s=>s.userData.p===pulse.p);if(tg){const sc=1+Math.sin(k*Math.PI*6)*.35*(1-Math.min(1,k));tg.scale.set(.56*sc,.28*sc,1);}if(k>1)pulse=null;}
+  ctl.update();renderer.render(scene,cam);});
+}
+</script>
+</body>
+</html>

@@ -30,4 +30,5 @@ Read this before touching any build. These rules were settled while making Everf
 
 ## Builds so far
 - Everfrost: quad, open core, 4 walls to TC, 3 external TCs, combat spawns, turret nests, peek downs. 98 steps, about 140K frags and 90K stone. Based on the Limi Lab tutorial.
-- Next: a smaller duo or trio base, a shrunk-down Everfrost at about 70K frags and 45K stone that keeps the open core, external TCs, combat spawns, turret nests and peek downs.
+- Everfrost Lite (`builds/everfrost-lite`): duo or trio cut of Everfrost. Keeps the star core, 2 floor open core, left and right pods, front combat spawn, 3 external TCs, roof turret nests and peek downs. Drops the back pod, the side combat spawns and the separate shooting floor (floor 4 shoots, roof sits on it). Side external TCs use a 10 piece twig ruler from the star; a high stone wall arc closes the back of the compound. 74 steps, about 69K frags and 33K stone priced.
+- Costs on the home card are this model's own priced totals (Whole base tab), not a creator's estimate.

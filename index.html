@@ -46,7 +46,8 @@ footer{margin-top:40px;color:var(--dim);font-size:14px}
 </div>
 <script>
 const BUILDS=[
- {slug:'everfrost',name:'Everfrost',by:'Based on the tutorial by Limi Lab',tags:['Quad','Open core','4 walls to TC','3 external TCs','Turret nests'],steps:98,frags:'~140K',stone:'~90K'}
+ {slug:'everfrost',name:'Everfrost',by:'Based on the tutorial by Limi Lab',tags:['Quad','Open core','4 walls to TC','3 external TCs','Turret nests'],steps:98,frags:'~140K',stone:'~90K'},
+ {slug:'everfrost-lite',name:'Everfrost Lite',by:'Duo or trio cut of Everfrost',tags:['Duo or trio','Open core','1 combat spawn','3 external TCs','Turret nests'],steps:74,frags:'~69K',stone:'~33K'}
 ];
 const tri=(x,y,s,up)=>`${x},${y+(up?-s*.866:s*.866)/2} ${x-s/2},${y-(up?-s*.866:s*.866)/2} ${x+s/2},${y-(up?-s*.866:s*.866)/2}`;
 function thumb(){let o='';const c=['#2f8fff','#ffa31a'];
