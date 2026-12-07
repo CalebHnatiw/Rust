@@ -178,7 +178,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--glow);min-height:32px
       <h2>What the full build costs</h2>
       <h3 style="margin-top:14px">Every piece, priced</h3>
       <div class="mats" id="aMats"></div>
-      <p class="note">Every piece in this model at real Rust costs (twig wood plus the upgrade), plus doors, cupboards and high walls. Turrets, boxes, beds, barricades and the furnace are not priced. High external stone walls are priced at the Rust wiki recipe: 4,000 stone (plus 1 sheet metal) makes 3. Use these numbers as your farming target.</p>
+      <p class="note">Every piece in this model at real Rust costs (twig wood plus the upgrade), plus doors, cupboards and high walls. Turrets, chainlink, boxes, beds, barricades and the furnace are not priced. High external stone walls are priced at the Rust wiki recipe: 4,000 stone (plus 1 sheet metal) makes 3. Use these numbers as your farming target.</p>
     </div>
     <div class="band">
       <h3>Upkeep</h3>
@@ -284,7 +284,7 @@ const SP=[SPW,SPE,VW,GS,VE];
 /* external TCs: twig ruler of 2 squares, then a hexagon of 6 triangles */
 const extFrom=(side,k)=>{const x=HC[side];const T1=qOn(x.G[k],x.top[k]);const T2=qOn(T1,eDir(T1,x.d));const e=eDir(T2,x.d);const hx=hexOn(T2,eIdx(T2,e));
   const tris=hx.tris.map(t=>fix(ccw(t)));const near=tris.find(t=>edgesOf(t).some(f=>sameE(f,e)));const far=tris.slice().sort((a,b)=>Math.hypot(...cen(b))-Math.hypot(...cen(a)))[0];return {T1,T2,tris,near,far,doorE:e};};
-const EXT={west:extFrom('west',1),east:extFrom('east',0)};
+
 
 /* ================= piece list ================= */
 const P=[];let S=1;
@@ -445,60 +445,74 @@ SUB('Nest roofs and spawn turret',30,[
 corners.forEach(n=>ROOF(n.p,4,'metal',{note:'Roof over the turret nest'}));
 edgesOf(GS).filter(e=>!sameE(e,GStop)).forEach(e=>P.push({k:'chainlink',e,L:2,step:S,dep:true}));ROOF(GS,3,'metal',{note:'Slanted roof over the spawn turret'});DEP('turret',cen(GS),2,{note:'Spawn roof turret nest'});
 
-/* ---------- Compound ---------- */
+/* ---------- Compound: 4 outer buildings, all connected to the base ---------- */
+/* Each outer building joins the base through a 2 square stone corridor, so it is one building with one TC
+   (Rust allows a single TC per connected building). They anchor the compound walls and hold the ground
+   turret pods: turrets behind chainlink, which they shoot through at full damage while players' bullets
+   and melee do nothing through it. */
 PHASE('Compound');
 const gtTurret=(t,e,note)=>{const c0=cen(t),m=mid(...e);DEP('turret',[c0[0]+(m[0]-c0[0])*.45,c0[1]+(m[1]-c0[1])*.45],0,{note});};
-[['west',31],['east',33]].forEach(([s,at])=>{const x=EXT[s];
- SUB(`${cap(s)} external TC: twig ruler`,at,[
-  `On the ${s} side, snap a TWIG square foundation onto the outside wall of the front gap triangle, then a second twig square straight out from it (dashed tan). Do not upgrade them: they are a ruler.`,
-  'On the far edge of twig square 2, build a hexagon of 6 triangle foundations (1 to 6) around one point.',
-  'Place the TC in the triangle farthest from the base right away. This external TC also anchors the compound wall on this side, so the high walls never decay.']);
- const tw=[x.T1,x.T2].map(p=>keep(()=>FND(p,'twig',{note:'Twig ruler (destroy next step)'})));
- x.tris.forEach(p=>FND(p,'stone'));DEP('tc',cen(x.far),0,{where:`${cap(s)} external TC`});
- SUB(`${cap(s)} external TC: turret pod`,at+1,[
-  'Destroy both twig squares (red X). The 6 m gap they leave is the wide gap: nothing joins the base to the external TC.',
-  'Wall the 5 outside edges of the hexagon. The edge that faced the ruler (it faces into the compound) gets a wall frame and garage door.',
-  `Auto turret right behind the garage door, facing into the compound. It is a ground level compound turret: keep the door shut and open it with Rust+ when someone is in your compound. Face it toward the front ${s} corner so its 180 degree arc covers the whole ${s} side yard.`,
+const corridor=(owner,e,d)=>{const A=qOn(owner,e);const B=qOn(A,eDir(A,d));return {A,B,far:eDir(B,d)};};
+const hexAt=(B,far)=>{const tris=hexOn(B,eIdx(B,far)).tris.map(t=>fix(ccw(t)));const c0=cen(tris.flat().length?[].concat(...tris.map(t=>[cen(t)])):[[0,0]]);
+  const dC=Math.hypot(...c0);const ob=boundary(tris);const yard=ob.filter(e=>!sameE(e,far)&&Math.hypot(...mid(...e))<dC-.05);const out=ob.filter(e=>!sameE(e,far)&&!yard.some(f=>sameE(f,e)));
+  const own=e=>tris.find(t=>edgesOf(t).some(f=>sameE(f,e)));return {tris,c0,yard,out,own};};
+const OUT={
+ west:{...corridor(HC.west.G[1],HC.west.top[1],[-1,0]),d:[-1,0],door:[0,-1]},
+ east:{...corridor(HC.east.G[0],HC.east.top[0],[1,0]),d:[1,0],door:[0,-1]},
+ back:{...corridor(GS,GStop,[0,1]),d:[0,1],door:[1,0]},
+ front:{...corridor(HC.front.G[1],HC.front.top[1],[0,-1]),d:[0,-1],door:[1,0]}};
+['west','east','back'].forEach(s=>Object.assign(OUT[s],hexAt(OUT[s].B,OUT[s].far)));
+const corridorStep=(s,at,label)=>{const o=OUT[s];
+ SUB(`${label}: corridor`,at,[
+  `Snap 2 stone square foundations straight out from the ${s==='back'?'back middle wall of the combat spawn':s+' honeycomb wall'} (1 and 2). This corridor joins the ${label.toLowerCase()} to the base, so it is all one building on your main TC.`,
+  'Wall both sides. One side wall of square 2 is a doorway and door: the way in from the compound. The end of square 2 gets a doorway and door into the outer building you build next.',
+  'Floor both. The wall where the corridor meets the base stays solid: no way into the base from here.']);
+ [o.A,o.B].forEach(p=>FND(p,'stone'));
+ const sides=[...edgesOf(o.A),...edgesOf(o.B)].filter(e=>!sameE(e,shared(o.A,o.B))&&!sameE(e,o.far)&&!edgesOf(s==='back'?GS:(s==='front'?HC.front.G[1]:s==='west'?HC.west.G[1]:HC.east.G[0])).some(f=>sameE(f,e)));
+ const yardDoor=eDir(o.B,o.door);sides.forEach(e=>sameE(e,yardDoor)?DOOR(e,0,`${label} corridor door (from the compound)`):WALL(e,0));
+ DOOR(o.far,0,`${label} door (from its corridor)`);[o.A,o.B].forEach(p=>FLR(p,1,'stone'));};
+[['west','West tower',31],['east','East tower',33],['back','Back tower',35]].forEach(([s,label,at])=>{const o=OUT[s];
+ corridorStep(s,at,label);
+ SUB(`${label}: turret pods`,at+1,[
+  'On the far end of the corridor, build a hexagon of 6 triangle foundations around one point. It sits right in the compound wall line, half inside, half outside.',
+  'Wall its 3 outside edges. Its 2 slanted edges that face into the compound get chainlink fence instead of walls.',
+  'Auto turret right behind each chainlink fence, facing out into the compound yard. They are always on: the turrets shoot through the chainlink at full damage, but players cannot hurt them through it with bullets or melee.',
   'Floor all 6, metal barricade on the roof so nobody can stand on it.']);
- REMOVE(tw);boundary(x.tris).forEach(e=>sameE(e,x.doorE)?W(e,0,'wall_frame','metal','garage_door',{where:`${cap(s)} external TC garage door (turret)`}):WALL(e,0));x.tris.forEach(p=>FLR(p,1,'metal'));
- gtTurret(x.near,x.doorE,`${cap(s)} compound turret (ground level, behind a garage door)`);DEP('barricade',cen(x.far),1,{note:'Metal barricade on the external TC roof'});});
+ o.tris.forEach(p=>FND(p,'stone'));o.out.forEach(e=>WALL(e,0));
+ o.yard.forEach((e,j)=>{P.push({k:'chainlink',e,L:0,step:S,dep:true,note:'Turret pod chainlink, faces the compound'});gtTurret(o.own(e),e,`${label} ground turret ${j+1} (behind chainlink, facing the compound)`);});
+ o.tris.forEach(p=>FLR(p,1,'metal'));DEP('barricade',cen(o.tris.slice().sort((a,b)=>Math.hypot(...cen(b))-Math.hypot(...cen(a)))[0]),1,{note:'Metal barricade on the tower roof'});});
 
-/* gatehouse: the only way into the compound, an airlock with its own TC */
-const fr=HC.front;const GT1=qOn(fr.G[1],fr.top[1]),GT2=qOn(GT1,eDir(GT1,[0,-1])),GI=qOn(GT2,eDir(GT2,[0,-1])),GO=qOn(GI,eDir(GI,[0,-1]));
-const gLine=shared(GI,GO);
-SUB('Gatehouse: twig ruler',35,[
- 'The gatehouse is the only way in and out of the compound. Off the front east gap triangle, snap 2 TWIG squares straight out (dashed tan), then 2 stone squares in a line after them: the inner (1) and outer (2) gatehouse rooms.',
- 'TC in the inner room right away: the gatehouse is its own external TC and anchors the front compound wall.']);
-const gtw=[GT1,GT2].map(p=>keep(()=>FND(p,'twig',{note:'Twig ruler (destroy next step)'})));[GI,GO].forEach(p=>FND(p,'stone'));DEP('tc',ad(cen(GI),[-.25,.1]),0,{where:'Gatehouse TC'});
-SUB('Gatehouse: airlock and turret',36,[
- 'Destroy both twig squares (red X): another wide gap, so the gatehouse is never joined to the base.',
- 'Outer room (2): doorway and double door on the outside edge, the compound entrance. Window frames with embrasures on both sides, so you can see and shoot anyone camping the gate.',
- 'Doorway and door between the rooms: it is an airlock, only one door open at a time. Inner room (1): walls on both sides, wall frame and garage door on the compound side.',
- 'Auto turret in the inner room facing the base, behind the garage door: it covers the whole front yard and your front door. Floor both rooms, metal barricade on the roof.']);
-REMOVE(gtw);
-W(eDir(GO,[0,-1]),0,'doorway','metal','double_door',{where:'Gatehouse outer door (compound entrance)'});[[-1,0],[1,0]].forEach(d=>WIN(eDir(GO,d),0));
-DOOR(gLine,0,'Gatehouse airlock door');[[-1,0],[1,0]].forEach(d=>WALL(eDir(GI,d),0));W(eDir(GI,[0,1]),0,'wall_frame','metal','garage_door',{where:'Gatehouse garage door (turret, into the compound)'});
-[GI,GO].forEach(p=>FLR(p,1,'metal'));gtTurret(GI,eDir(GI,[0,1]),'Gatehouse compound turret (ground level, behind a garage door)');DEP('barricade',cen(GO),1,{note:'Metal barricade on the gatehouse roof'});
+/* gatehouse: the only way into the compound, also connected through its corridor */
+const fo=OUT.front;const GI=qOn(fo.B,fo.far),GO=qOn(GI,eDir(GI,[0,-1]));const gLine=shared(GI,GO);
+corridorStep('front',37,'Gatehouse');
+SUB('Gatehouse: airlock and turret pods',38,[
+ 'The gatehouse is the only way into the compound. Two squares in a line off the end of its corridor: the inner room (1) and the outer room (2).',
+ 'Outer room: doorway and double door on the outside edge, the compound entrance. Window frames with embrasures on both sides, so you can see and shoot anyone camping the gate. Doorway and door between the 2 rooms: an airlock.',
+ 'Inner room: chainlink fence on both sides with an auto turret behind each, facing the front yard and your front door.',
+ 'Floor both, metal barricade on the roof. Way in: gate, outer room, inner room, corridor, compound door.']);
+[GI,GO].forEach(p=>FND(p,'stone'));
+W(eDir(GO,[0,-1]),0,'doorway','metal','double_door',{where:'Gatehouse outer door (compound entrance)'});[[-1,0],[1,0]].forEach(d=>WIN(eDir(GO,d),0));DOOR(gLine,0,'Gatehouse airlock door');
+[[-1,0],[1,0]].forEach((d,j)=>{const e=eDir(GI,d);P.push({k:'chainlink',e,L:0,step:S,dep:true});gtTurret(GI,e,`Gatehouse ground turret ${j+1} (behind chainlink, facing the front yard)`);});
+[GI,GO].forEach(p=>FLR(p,1,'metal'));DEP('barricade',cen(GO),1,{note:'Metal barricade on the gatehouse roof'});
 
-SUB('Spawn turret pods',37,[
- 'On the ground floor of the combat spawn, the 2 back slanted walls face the back yard. Destroy each one (red) and put a wall frame with a garage door in its place.',
- 'Auto turret right behind each garage door, facing out into the back yard. With the gatehouse and the 2 external TCs, that is 5 ground level turrets covering every part of the compound.']);
-[[VW,SPW],[VE,SPE]].forEach(([v,sq],j)=>{const e=outerOf([v],[sq,GS])[0];const o=findW(e,0);if(o)REMOVE(o);W(e,0,'wall_frame','metal','garage_door',{where:`Spawn ${j?'east':'west'} turret garage door`});gtTurret(v,e,`Spawn ${j?'east':'west'} compound turret (ground level, behind a garage door)`);});
+SUB('Spawn turret pods',39,[
+ 'On the ground floor of the combat spawn, the 2 back slanted walls face the back yard. Destroy each one (red) and put chainlink fence in its place.',
+ 'Auto turret right behind each fence, facing out. That makes 10 ground level turrets in the compound: 2 in each of the 3 towers, 2 in the gatehouse and 2 in the spawn, all always on and covering every corner.']);
+[[VW,SPW],[VE,SPE]].forEach(([v,sq],j)=>{const e=outerOf([v],[sq,GS])[0];const o=findW(e,0);if(o)REMOVE(o);P.push({k:'chainlink',e,L:0,step:S,dep:true});gtTurret(v,e,`Spawn ${j?'east':'west'} ground turret (behind chainlink)`);});
 
-/* high external stone walls: flush from the gatehouse to each external TC and round the back */
-const hexV=(x,pick)=>x.tris.flat().reduce((b,q)=>pick(q,b)?q:b);
-const XW=EXT.west,XE=EXT.east;
-const wBot=hexV(XW,(q,b)=>q[1]<b[1]-1e-6||(Math.abs(q[1]-b[1])<1e-6&&false)),wTop=hexV(XW,(q,b)=>q[1]>b[1]+1e-6);
-const eBot=hexV(XE,(q,b)=>q[1]<b[1]-1e-6),eTop=hexV(XE,(q,b)=>q[1]>b[1]+1e-6);
-const yF=gLine[0][1],yB=Math.max(...SP.flat().map(q=>q[1]))+1.8;
+/* high external stone walls: flush from the gatehouse to each tower and round the back */
+const ext=(o,f)=>o.tris.flat().reduce((b,q)=>f(q)>f(b)+1e-6?q:b);
+const wBot=ext(OUT.west,q=>-q[1]),wTop=ext(OUT.west,q=>q[1]),eBot=ext(OUT.east,q=>-q[1]),eTop=ext(OUT.east,q=>q[1]);
+const bW=ext(OUT.back,q=>-q[0]),bE=ext(OUT.back,q=>q[0]);
+const yF=gLine[0][1];
 const gW=gLine.slice().sort((a,b)=>a[0]-b[0])[0],gE=gLine.slice().sort((a,b)=>b[0]-a[0])[0];
-const RUNS=[[gW,[wBot[0],yF],wBot],[wTop,[wTop[0],yB],[eTop[0],yB],eTop],[eBot,[eBot[0],yF],gE]];
+const RUNS=[[gW,[wBot[0],yF],wBot],[wTop,[wTop[0],bW[1]],bW],[bE,[eTop[0],bE[1]],eTop],[eBot,[eBot[0],yF],gE]];
 const hw=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);const n=Math.max(1,Math.round(L));for(let j=0;j<n;j++){const p0=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],p1=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n];P.push({k:'hesw',e:[p0,p1],L:0,step:S,dep:true});}};
-SUB('Compound walls',38,[
- 'High external stone walls close the compound. Start flush against the west corner of the gatehouse (where the 2 rooms meet) and run them straight west, then straight back to the bottom corner of the west external TC.',
- 'From the top corner of the west external TC, run them back past the spawn, across the back and down to the top corner of the east external TC. Then from its bottom corner to the east corner of the gatehouse.',
- 'Keep every wall flush with the next, no gaps. The gatehouse and the 2 external TCs are part of the wall line and sit lower than the walls, so nobody can climb them to get over.',
- 'Every wall is inside the building privilege of the main TC or an external TC, so they do not decay.']);
+SUB('Compound walls',40,[
+ 'High external stone walls close the compound. Start flush against the west corner of the gatehouse (where its 2 rooms meet), run them west, then back to the bottom corner of the west tower.',
+ 'From the top corner of the west tower, run them back to the west corner of the back tower. From its east corner, across and down to the top corner of the east tower. From its bottom corner back to the east corner of the gatehouse.',
+ 'Keep every wall flush with the next, no gaps. The towers and the gatehouse are part of the wall line and sit lower than the walls, so nobody can climb them to get over.',
+ 'Every outer building is connected to the base, so every wall is inside your main TC\'s building privilege and none of them decay.']);
 RUNS.forEach(r=>{for(let j=0;j<r.length-1;j++)hw(r[j],r[j+1]);});
 
 const KEEP_OUT=boundary(CORE9);
@@ -880,7 +894,7 @@ $('cutr').oninput=e=>{cut=+e.target.value;$('cutv').textContent=cutNames[cut];ap
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1);});
 const panes={tStep:'stepPane',tDoors:'doorPane',tAll:'allPane'};
 Object.keys(panes).forEach(id=>$(id).onclick=()=>{Object.entries(panes).forEach(([b,pn])=>{$(b).classList.toggle('on',b===id);$(pn).hidden=b!==id;});});
-{const v=window.__verify();$('vRes').innerHTML=(v.issues.length?`<b style="color:#ff5a4a">${v.issues.length} problems:</b> `+v.issues.join('; '):'<b style="color:#7fae5a">0 problems found.</b>')+` The base is ${v.buildings.length} separate buildings: the main base (${v.buildings[0]}), plus the gatehouse and 2 external TCs, each behind a wide gap.`;}
+{const v=window.__verify();$('vRes').innerHTML=(v.issues.length?`<b style="color:#ff5a4a">${v.issues.length} problems:</b> `+v.issues.join('; '):'<b style="color:#7fae5a">0 problems found.</b>')+` The base is ${v.buildings.length===1?"one connected building":v.buildings.length+" separate buildings"}: the main base (${v.buildings[0]}), with every outer building connected to it.`;}
 $('aMats').innerHTML=matHTML(costOf(P.filter(p=>live(p,STEPS.length))));$('aPieces').innerHTML=rowsHTML(P.filter(p=>live(p,STEPS.length)));
 
 /* camera moves */
