@@ -1,6 +1,6 @@
 # Rust Builds: rules for every build
 
-Read this before touching any build. These rules were settled while making Everfrost and apply to every new base.
+Read this before touching any build. These rules were settled while making Everfrost and Keystone and apply to every new base. `KNOWLEDGE.md` holds the full base-building knowledge (pieces, costs, roofs, peek downs, compounds, turrets, layout lessons, sources): read it before designing a base.
 
 ## What this repo is
 - A static site of step by step 3D Rust base guides, live at https://calebhnatiw.github.io/Rust/ (GitHub Pages, served from `main`, `.nojekyll` at the root).

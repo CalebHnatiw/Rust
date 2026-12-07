@@ -12,3 +12,6 @@ Step by step 3D build guides for Rust bases. Open the site, pick a build, and fo
 Every guide is a single HTML page with a three.js model. Steps show the squares and triangles to place, doors, jump ups, pieces to destroy, materials and upkeep. A built-in check verifies every step against Rust's building rules.
 
 To add a build, put it in `builds/<name>/index.html` and add it to the `BUILDS` list in `index.html`.
+
+## Knowledge
+Everything learned about building good Rust bases (roofs, peek downs, compounds, turret placement, costs, layout) is in [KNOWLEDGE.md](KNOWLEDGE.md).
