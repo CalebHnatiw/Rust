@@ -457,48 +457,44 @@ const hexAt=(B,far)=>{const tris=hexOn(B,eIdx(B,far)).tris.map(t=>fix(ccw(t)));c
   const dC=Math.hypot(...c0);const ob=boundary(tris);const yard=ob.filter(e=>!sameE(e,far)&&Math.hypot(...mid(...e))<dC-.05);const out=ob.filter(e=>!sameE(e,far)&&!yard.some(f=>sameE(f,e)));
   const own=e=>tris.find(t=>edgesOf(t).some(f=>sameE(f,e)));return {tris,c0,yard,out,own};};
 const OUT={
- west:{...corridor(HC.west.G[1],HC.west.top[1],[-1,0]),d:[-1,0],door:[0,-1]},
- east:{...corridor(HC.east.G[0],HC.east.top[0],[1,0]),d:[1,0],door:[0,-1]},
+ west:{...corridor(HC.west.G[1],HC.west.top[1],[-1,0]),d:[-1,0],door:[0,-1],pods:[[0,1]],podName:['back west']},
+ east:{...corridor(HC.east.G[0],HC.east.top[0],[1,0]),d:[1,0],door:[0,-1],pods:[[0,1]],podName:['back east']},
  back:{...corridor(GS,GStop,[0,1]),d:[0,1],door:[1,0]},
- front:{...corridor(HC.front.G[1],HC.front.top[1],[0,-1]),d:[0,-1],door:[1,0]}};
+ front:{...corridor(HC.front.G[1],HC.front.top[1],[0,-1]),d:[0,-1],door:[1,0],pods:[[-1,0],[1,0]],podName:['front west','front east']}};
 ['west','east','back'].forEach(s=>Object.assign(OUT[s],hexAt(OUT[s].B,OUT[s].far)));
 const corridorStep=(s,at,label)=>{const o=OUT[s];
  SUB(`${label}: corridor`,at,[
   `Snap 2 stone square foundations straight out from the ${s==='back'?'back middle wall of the combat spawn':s+' honeycomb wall'} (1 and 2). This corridor joins the ${label.toLowerCase()} to the base, so it is all one building on your main TC.`,
-  'Wall both sides. One side wall of square 2 is a doorway and door: the way in from the compound. The end of square 2 gets a doorway and door into the outer building you build next.',
-  'Floor both. The wall where the corridor meets the base stays solid: no way into the base from here.']);
+  'Square 2 gets a doorway and door on both sides, so you can walk into the corridor from the yard on either side of it. The end of square 2 gets a doorway and door into the outer building you build next.',
+  ...(OUT[s].pods?[`Square 1 (against the base) is a ground turret pod: chainlink fence instead of a wall on its ${OUT[s].pods.length===2?'2 sides':OUT[s].pods[0][1]>0?'back side':'side'}, with an auto turret right behind ${OUT[s].pods.length===2?'each':'it'}, facing out across the ${OUT[s].podName.join(' and the ')} yard${OUT[s].pods.length===2?'s':''}. Wall the other side.`]:['Wall both sides of square 1.']),
+  'Floor both: the floor is the turret pod\'s roof. The wall where the corridor meets the base stays solid: no way into the base from here.']);
  [o.A,o.B].forEach(p=>FND(p,'stone'));
  const sides=[...edgesOf(o.A),...edgesOf(o.B)].filter(e=>!sameE(e,shared(o.A,o.B))&&!sameE(e,o.far)&&!edgesOf(s==='back'?GS:(s==='front'?HC.front.G[1]:s==='west'?HC.west.G[1]:HC.east.G[0])).some(f=>sameE(f,e)));
- const yardDoor=eDir(o.B,o.door);sides.forEach(e=>sameE(e,yardDoor)?DOOR(e,0,`${label} corridor door (from the compound)`):WALL(e,0));
+ const yd=[eDir(o.B,o.door),eDir(o.B,[-o.door[0],-o.door[1]])];const pods=(o.pods||[]).map(d=>eDir(o.A,d));
+ sides.forEach(e=>{if(yd.some(f=>sameE(f,e)))DOOR(e,0,`${label} corridor door (from the compound)`);else if(pods.some(f=>sameE(f,e))){P.push({k:'chainlink',e,L:0,step:S,dep:true,note:'Turret pod chainlink'});gtTurret(o.A,e,`Ground turret, ${o.podName[pods.findIndex(f=>sameE(f,e))]} yard (behind chainlink)`);}else WALL(e,0);});
  DOOR(o.far,0,`${label} door (from its corridor)`);[o.A,o.B].forEach(p=>FLR(p,1,'stone'));};
 [['west','West tower',31],['east','East tower',33],['back','Back tower',35]].forEach(([s,label,at])=>{const o=OUT[s];
  corridorStep(s,at,label);
- SUB(`${label}: turret pods`,at+1,[
+ SUB(`${label}`,at+1,[
   'On the far end of the corridor, build a hexagon of 6 triangle foundations around one point. It sits right in the compound wall line, half inside, half outside.',
-  'Wall its 3 outside edges. Its 2 slanted edges that face into the compound get chainlink fence instead of walls.',
-  'Auto turret right behind each chainlink fence, facing out into the compound yard. They are always on: the turrets shoot through the chainlink at full damage, but players cannot hurt them through it with bullets or melee.',
-  'Floor all 6, metal barricade on the roof so nobody can stand on it.']);
- o.tris.forEach(p=>FND(p,'stone'));o.out.forEach(e=>WALL(e,0));
- o.yard.forEach((e,j)=>{P.push({k:'chainlink',e,L:0,step:S,dep:true,note:'Turret pod chainlink, faces the compound'});gtTurret(o.own(e),e,`${label} ground turret ${j+1} (behind chainlink, facing the compound)`);});
+  'Wall its 5 open edges. It anchors the compound wall on this side and keeps the wall inside your building privilege.',
+  'Inside is room for boxes, a furnace or a bed.']);
+ o.tris.forEach(p=>FND(p,'stone'));[...o.out,...o.yard].forEach(e=>WALL(e,0));
+ SUB(`${label}: roof`,at+1.5,['Floor all 6 triangles of the tower, then put a metal barricade on the roof so nobody can stand on it.']);
  o.tris.forEach(p=>FLR(p,1,'metal'));DEP('barricade',cen(o.tris.slice().sort((a,b)=>Math.hypot(...cen(b))-Math.hypot(...cen(a)))[0]),1,{note:'Metal barricade on the tower roof'});});
 
 /* gatehouse: the only way into the compound, also connected through its corridor */
 const fo=OUT.front;const GI=qOn(fo.B,fo.far),GO=qOn(GI,eDir(GI,[0,-1]));const gLine=shared(GI,GO);
 corridorStep('front',37,'Gatehouse');
-SUB('Gatehouse: airlock and turret pods',38,[
+SUB('Gatehouse: airlock',38,[
  'The gatehouse is the only way into the compound. Two squares in a line off the end of its corridor: the inner room (1) and the outer room (2).',
  'Outer room: doorway and double door on the outside edge, the compound entrance. Window frames with embrasures on both sides, so you can see and shoot anyone camping the gate. Doorway and door between the 2 rooms: an airlock.',
- 'Inner room: chainlink fence on both sides with an auto turret behind each, facing the front yard and your front door.',
+ 'Inner room: walls on both sides. The 2 front yard turrets in the gatehouse corridor cover the gate from inside.',
  'Floor both, metal barricade on the roof. Way in: gate, outer room, inner room, corridor, compound door.']);
 [GI,GO].forEach(p=>FND(p,'stone'));
 W(eDir(GO,[0,-1]),0,'doorway','metal','double_door',{where:'Gatehouse outer door (compound entrance)'});[[-1,0],[1,0]].forEach(d=>WIN(eDir(GO,d),0));DOOR(gLine,0,'Gatehouse airlock door');
-[[-1,0],[1,0]].forEach((d,j)=>{const e=eDir(GI,d);P.push({k:'chainlink',e,L:0,step:S,dep:true});gtTurret(GI,e,`Gatehouse ground turret ${j+1} (behind chainlink, facing the front yard)`);});
+[[-1,0],[1,0]].forEach(d=>WALL(eDir(GI,d),0));
 [GI,GO].forEach(p=>FLR(p,1,'metal'));DEP('barricade',cen(GO),1,{note:'Metal barricade on the gatehouse roof'});
-
-SUB('Spawn turret pods',39,[
- 'On the ground floor of the combat spawn, the 2 back slanted walls face the back yard. Destroy each one (red) and put chainlink fence in its place.',
- 'Auto turret right behind each fence, facing out. That makes 10 ground level turrets in the compound: 2 in each of the 3 towers, 2 in the gatehouse and 2 in the spawn, all always on and covering every corner.']);
-[[VW,SPW],[VE,SPE]].forEach(([v,sq],j)=>{const e=outerOf([v],[sq,GS])[0];const o=findW(e,0);if(o)REMOVE(o);P.push({k:'chainlink',e,L:0,step:S,dep:true});gtTurret(v,e,`Spawn ${j?'east':'west'} ground turret (behind chainlink)`);});
 
 /* high external stone walls: flush from the gatehouse to each tower and round the back */
 const ext=(o,f)=>o.tris.flat().reduce((b,q)=>f(q)>f(b)+1e-6?q:b);
@@ -508,7 +504,7 @@ const yF=gLine[0][1];
 const gW=gLine.slice().sort((a,b)=>a[0]-b[0])[0],gE=gLine.slice().sort((a,b)=>b[0]-a[0])[0];
 const RUNS=[[gW,[wBot[0],yF],wBot],[wTop,[wTop[0],bW[1]],bW],[bE,[eTop[0],bE[1]],eTop],[eBot,[eBot[0],yF],gE]];
 const hw=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);const n=Math.max(1,Math.round(L));for(let j=0;j<n;j++){const p0=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],p1=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n];P.push({k:'hesw',e:[p0,p1],L:0,step:S,dep:true});}};
-SUB('Compound walls',40,[
+SUB('Compound walls',39,[
  'High external stone walls close the compound. Start flush against the west corner of the gatehouse (where its 2 rooms meet), run them west, then back to the bottom corner of the west tower.',
  'From the top corner of the west tower, run them back to the west corner of the back tower. From its east corner, across and down to the top corner of the east tower. From its bottom corner back to the east corner of the gatehouse.',
  'Keep every wall flush with the next, no gaps. The towers and the gatehouse are part of the wall line and sit lower than the walls, so nobody can climb them to get over.',
