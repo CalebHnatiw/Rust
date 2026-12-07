@@ -178,7 +178,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--glow);min-height:32px
       <h2>What the full build costs</h2>
       <h3 style="margin-top:14px">Every piece, priced</h3>
       <div class="mats" id="aMats"></div>
-      <p class="note">Every piece in this model at real Rust costs (twig wood plus the upgrade), plus doors, cupboards and high walls. Turrets, boxes, beds and the furnace are not priced. Use these numbers as your farming target.</p>
+      <p class="note">Every piece in this model at real Rust costs (twig wood plus the upgrade), plus doors, cupboards and high walls. Turrets, boxes, beds, barricades and the furnace are not priced. High external stone walls are priced at the Rust wiki recipe: 4,000 stone (plus 1 sheet metal) makes 3. Use these numbers as your farming target.</p>
     </div>
     <div class="band">
       <h3>Upkeep</h3>
@@ -252,6 +252,8 @@ const cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 
 /* ================= KEYSTONE: layout ================= */
 const ROOF_L=3;
+/* High external stone wall: the Rust wiki recipe is 4,000 stone (plus 1 sheet metal) for 3 walls */
+DEPCOST.hesw={stone:1334};
 const FL=L=>L===0?'ground floor':L>=ROOF_L?'the roof':'floor '+(L+1);
 const Q=(i,j)=>fix(ccw(sqAt(i-.5,j-.5)));
 const C={};for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)C[i+','+j]=Q(i,j);
@@ -401,47 +403,103 @@ SUB('Open core railing and roof',20,[
 [[0,-1],[-1,0],[1,0],[0,1]].forEach(d=>W(eDir(c(0,0),d),2,'half_wall','metal'));
 CORE9.forEach(p=>p===c(0,1)?JUMPUP(p,3,'Jump up to the roof'):FLR(p,3,'metal'));
 
-/* deck edge, peeks, nests */
-const PEEKS=[[HC.front.top[1],HC.front.G[1],'front'],[HC.west.top[0],HC.west.G[0],'west'],[HC.east.top[1],HC.east.G[1],'east'],[eDir(SPW,[-1,0]),SPW,'back west']];
-const deckOut=boundary([...CORE9,...ALLHC,...SP]).filter(e=>!PEEKS.some(([f])=>sameE(f,e))&&!sameE(e,GStop));
-SUB('Deck edge',21,['Low walls round the outside edge of the deck so you can crouch behind them.','On the back middle edge of the spawn roof: a full wall. That is the back of the spawn turret nest.','Leave the 4 marked edges open: the peek downs go there.']);
+/* ---------- Peek downs: a pillbox hanging off the roof edge of every section ---------- */
+/* Built the way the tutorials do it: a sheet metal triangle floor frame with a floor grill
+   sticking out past the wall (look straight down), window frames with embrasures on its 2 outside
+   faces, a doorway and sheet metal door on the side you walk in from, and a roof on top. */
+const PK=(e,owner,L,name)=>({e,owner,L,name});
+const WING_PEEKS=[
+ [PK(HC.front.top[0],HC.front.G[0],2,'front, over the front door'),PK(HC.front.top[1],HC.front.G[1],2,'front east')],
+ [PK(HC.west.top[0],HC.west.G[0],2,'west back'),PK(HC.west.top[1],HC.west.G[1],2,'west front')],
+ [PK(HC.east.top[0],HC.east.G[0],2,'east front'),PK(HC.east.top[1],HC.east.G[1],2,'east back')],
+ [PK(outerOf([bk.U[0]],[bk.cells[0],bk.G[0]])[0],bk.U[0],2,'back east corner'),PK(outerOf([bk.U[2]],[bk.cells[2],bk.G[1]])[0],bk.U[2],2,'back west corner')],
+ [PK(eDir(SPW,[-1,0]),SPW,2,'spawn roof west'),PK(eDir(SPE,[1,0]),SPE,2,'spawn roof east')]];
+const KEEP_PEEKS=['front','west','east','back'].map(s=>PK(HC[s].keepE[1],HC[s].cells[1],3,`keep roof ${s}`));
+const ALLPEEK=[...WING_PEEKS.flat(),...KEEP_PEEKS];
+const peek=k=>{const t=tOn(k.owner,k.e);FFR(t,k.L,'metal','floor_grill',{note:`Peek down (${k.name}): look straight down through the grill`});
+  DOOR(k.e,k.L,`Peek down door (${k.name})`);outerOf([t],[k.owner]).forEach(f=>WIN(f,k.L));ROOF(t,k.L+1,'metal',{note:'Roof over the peek down: nobody can shoot in from above'});};
+const deckOut=boundary([...CORE9,...ALLHC,...SP]).filter(e=>!ALLPEEK.some(k=>k.L===2&&sameE(k.e,e))&&!sameE(e,GStop));
+SUB('Deck edge',21,['Low walls round the outside edge of the deck so you can crouch behind them.','On the back middle edge of the spawn roof: a full wall. That is the back of the spawn turret nest.','Leave the 10 marked edges open: a peek down goes on each one, so every section of the base has its own.']);
 deckOut.forEach(e=>W(e,2,'low_wall','metal'));WALL(GStop,2,{note:'Back wall of the spawn turret nest'});
-const peek=([e,owner,n])=>{const t=tOn(owner,e);FFR(t,2,'metal','floor_grill',{note:`Peek down (${n}): look straight down through the grill`});outerOf([t],[owner]).forEach(f=>WIN(f,2));ROOF(t,3,'metal',{note:'Slanted roof over the peek down'});};
-SUB('Peek downs: front and west',22,[
- 'A peek down is a small triangle room hanging off the deck edge with a see-through floor, so you can look straight down at anyone at your walls.',
- 'At the front and west gaps: snap a triangle floor frame onto the deck edge so it hangs over the side, put a floor grill in it.',
- 'Windows with bars on its 2 outside edges, slanted triangle roof on top (purple).']);
-PEEKS.slice(0,2).forEach(peek);
-SUB('Peek downs: east and back',23,['Same at the east gap and off the west side of the spawn roof. Every wall of the base can now be seen from above.']);
-PEEKS.slice(2).forEach(peek);
+const PEEK_HOW=['A peek down is a small pillbox hanging off the edge of a roof. You step in through its door, crouch, and look straight down the outside of your own walls through the grill floor, or out through the 2 windows.',
+ 'At each marked edge: snap a triangle floor frame onto the edge so it hangs over the side, upgrade it to sheet metal (it takes splash from rockets) and put a floor grill in it.',
+ 'Doorway and sheet metal door on the edge you came from. Window frames with metal embrasures on its 2 outside faces. Triangle roof on top (purple) so nobody can shoot in from above.'];
+[['Peek downs: front wing','over the front door and the front east gap. Anyone camping the front door is right under you.'],['Peek downs: west wing','on both west gaps'],['Peek downs: east wing','on both east gaps'],['Peek downs: back wing corners','on the 2 back corners of the deck'],['Peek downs: spawn roof','on the west and east sides of the spawn roof, over both spawn exits']].forEach(([t,w],i)=>{
+ SUB(t,22+i,i===0?[...PEEK_HOW.slice(0,2),PEEK_HOW[2]+' Build 2 here: '+w]:[`Same pillbox peek down, 2 of them: ${w}.`,'Triangle floor frame + grill hanging over the edge, door on the inside edge, 2 embrasure windows, triangle roof.']);
+ WING_PEEKS[i].forEach(peek);});
 
 PHASE('Roof');
 const corners=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([i,j])=>({p:c(i,j),out:[eDir(c(i,j),[i,0]),eDir(c(i,j),[0,j])],inn:[eDir(c(i,j),[-i,0]),eDir(c(i,j),[0,-j])]}));
-SUB('Roof: turret nests',24,[
+SUB('Roof: turret nests',27,[
  'Each corner square of the roof is a turret nest. Full walls on its 2 outside edges, so rockets from the ground hit the wall and not the turret.',
- 'Chainlink fence on its 2 inside edges: the turret shoots across the roof through it. Auto turret in each corner.',
- 'Low walls on the middle edge of each side. SAM site in the middle of the roof.']);
+ 'Chainlink fence on its 2 inside edges: turrets shoot through chainlink at full damage, but bullets and melee from players do nothing through it. Auto turret in each corner, SAM site in the middle of the roof.']);
 corners.forEach(n=>{n.out.forEach(e=>WALL(e,3,{note:'Turret nest back wall'}));n.inn.forEach(e=>P.push({k:'chainlink',e,L:3,step:S,dep:true}));DEP('turret',cen(n.p),3,{note:'Roof turret nest'});});
-Object.values(HC).forEach(x=>W(x.keepE[1],3,'low_wall','metal'));DEP('sam',cen(c(0,0)),3);
-SUB('Nest roofs and spawn turret',25,[
+DEP('sam',cen(c(0,0)),3);
+SUB('Peek downs: keep roof front and west',28,['The middle edge of each side of the roof gets a peek down too, looking down onto the deck: anyone who lands on the deck or climbs onto it is under you.','Same pillbox: triangle floor frame + grill, door on the roof side, 2 embrasure windows, triangle roof. Front and west now.']);
+KEEP_PEEKS.slice(0,2).forEach(peek);
+SUB('Peek downs: keep roof east and back',29,['Same on the east and back middle edges. Every section of the base now has peek downs: the keep roof, all 4 honeycomb wings and the spawn.']);
+KEEP_PEEKS.slice(2).forEach(peek);
+SUB('Nest roofs and spawn turret',30,[
  'A roof over each of the 4 corner nests, so nobody can shoot the turrets from above.',
  'Spawn roof: auto turret on the middle triangle, behind the full wall. Chainlink on its 2 slanted edges, slanted triangle roof on top.']);
 corners.forEach(n=>ROOF(n.p,4,'metal',{note:'Roof over the turret nest'}));
-edgesOf(GS).filter(e=>!sameE(e,GStop)).forEach(e=>P.push({k:'chainlink',e,L:2,step:S,dep:true}));ROOF(GS,3,'metal',{note:'Slanted roof over the spawn turret'});DEP('turret',cen(GS),2,{note:'Spawn turret nest'});
+edgesOf(GS).filter(e=>!sameE(e,GStop)).forEach(e=>P.push({k:'chainlink',e,L:2,step:S,dep:true}));ROOF(GS,3,'metal',{note:'Slanted roof over the spawn turret'});DEP('turret',cen(GS),2,{note:'Spawn roof turret nest'});
 
-/* ---------- External TCs ---------- */
-PHASE('External TCs');
-[['west',26],['east',28]].forEach(([s,at])=>{const x=EXT[s];
+/* ---------- Compound ---------- */
+PHASE('Compound');
+const gtTurret=(t,e,note)=>{const c0=cen(t),m=mid(...e);DEP('turret',[c0[0]+(m[0]-c0[0])*.45,c0[1]+(m[1]-c0[1])*.45],0,{note});};
+[['west',31],['east',33]].forEach(([s,at])=>{const x=EXT[s];
  SUB(`${cap(s)} external TC: twig ruler`,at,[
   `On the ${s} side, snap a TWIG square foundation onto the outside wall of the front gap triangle, then a second twig square straight out from it (dashed tan). Do not upgrade them: they are a ruler.`,
   'On the far edge of twig square 2, build a hexagon of 6 triangle foundations (1 to 6) around one point.',
-  'Place the TC in the triangle farthest from the base right away.']);
+  'Place the TC in the triangle farthest from the base right away. This external TC also anchors the compound wall on this side, so the high walls never decay.']);
  const tw=[x.T1,x.T2].map(p=>keep(()=>FND(p,'twig',{note:'Twig ruler (destroy next step)'})));
  x.tris.forEach(p=>FND(p,'stone'));DEP('tc',cen(x.far),0,{where:`${cap(s)} external TC`});
- SUB(`${cap(s)} external TC: wide gap and walls`,at+1,[
-  'Destroy both twig squares (red X). The 6 m gap they leave is the wide gap: nothing joins the base to the external TC, so it cannot be raided through from the base, and its building privilege stops anyone building up against your walls.',
-  'Wall the 6 outside edges of the hexagon. The edge that faced the ruler gets a doorway and door. Floor all 6.']);
- REMOVE(tw);boundary(x.tris).forEach(e=>sameE(e,x.doorE)?DOOR(e,0,`${cap(s)} external TC door`):WALL(e,0));x.tris.forEach(p=>FLR(p,1,'metal'));});
+ SUB(`${cap(s)} external TC: turret pod`,at+1,[
+  'Destroy both twig squares (red X). The 6 m gap they leave is the wide gap: nothing joins the base to the external TC.',
+  'Wall the 5 outside edges of the hexagon. The edge that faced the ruler (it faces into the compound) gets a wall frame and garage door.',
+  `Auto turret right behind the garage door, facing into the compound. It is a ground level compound turret: keep the door shut and open it with Rust+ when someone is in your compound. Face it toward the front ${s} corner so its 180 degree arc covers the whole ${s} side yard.`,
+  'Floor all 6, metal barricade on the roof so nobody can stand on it.']);
+ REMOVE(tw);boundary(x.tris).forEach(e=>sameE(e,x.doorE)?W(e,0,'wall_frame','metal','garage_door',{where:`${cap(s)} external TC garage door (turret)`}):WALL(e,0));x.tris.forEach(p=>FLR(p,1,'metal'));
+ gtTurret(x.near,x.doorE,`${cap(s)} compound turret (ground level, behind a garage door)`);DEP('barricade',cen(x.far),1,{note:'Metal barricade on the external TC roof'});});
+
+/* gatehouse: the only way into the compound, an airlock with its own TC */
+const fr=HC.front;const GT1=qOn(fr.G[1],fr.top[1]),GT2=qOn(GT1,eDir(GT1,[0,-1])),GI=qOn(GT2,eDir(GT2,[0,-1])),GO=qOn(GI,eDir(GI,[0,-1]));
+const gLine=shared(GI,GO);
+SUB('Gatehouse: twig ruler',35,[
+ 'The gatehouse is the only way in and out of the compound. Off the front east gap triangle, snap 2 TWIG squares straight out (dashed tan), then 2 stone squares in a line after them: the inner (1) and outer (2) gatehouse rooms.',
+ 'TC in the inner room right away: the gatehouse is its own external TC and anchors the front compound wall.']);
+const gtw=[GT1,GT2].map(p=>keep(()=>FND(p,'twig',{note:'Twig ruler (destroy next step)'})));[GI,GO].forEach(p=>FND(p,'stone'));DEP('tc',ad(cen(GI),[-.25,.1]),0,{where:'Gatehouse TC'});
+SUB('Gatehouse: airlock and turret',36,[
+ 'Destroy both twig squares (red X): another wide gap, so the gatehouse is never joined to the base.',
+ 'Outer room (2): doorway and double door on the outside edge, the compound entrance. Window frames with embrasures on both sides, so you can see and shoot anyone camping the gate.',
+ 'Doorway and door between the rooms: it is an airlock, only one door open at a time. Inner room (1): walls on both sides, wall frame and garage door on the compound side.',
+ 'Auto turret in the inner room facing the base, behind the garage door: it covers the whole front yard and your front door. Floor both rooms, metal barricade on the roof.']);
+REMOVE(gtw);
+W(eDir(GO,[0,-1]),0,'doorway','metal','double_door',{where:'Gatehouse outer door (compound entrance)'});[[-1,0],[1,0]].forEach(d=>WIN(eDir(GO,d),0));
+DOOR(gLine,0,'Gatehouse airlock door');[[-1,0],[1,0]].forEach(d=>WALL(eDir(GI,d),0));W(eDir(GI,[0,1]),0,'wall_frame','metal','garage_door',{where:'Gatehouse garage door (turret, into the compound)'});
+[GI,GO].forEach(p=>FLR(p,1,'metal'));gtTurret(GI,eDir(GI,[0,1]),'Gatehouse compound turret (ground level, behind a garage door)');DEP('barricade',cen(GO),1,{note:'Metal barricade on the gatehouse roof'});
+
+SUB('Spawn turret pods',37,[
+ 'On the ground floor of the combat spawn, the 2 back slanted walls face the back yard. Destroy each one (red) and put a wall frame with a garage door in its place.',
+ 'Auto turret right behind each garage door, facing out into the back yard. With the gatehouse and the 2 external TCs, that is 5 ground level turrets covering every part of the compound.']);
+[[VW,SPW],[VE,SPE]].forEach(([v,sq],j)=>{const e=outerOf([v],[sq,GS])[0];const o=findW(e,0);if(o)REMOVE(o);W(e,0,'wall_frame','metal','garage_door',{where:`Spawn ${j?'east':'west'} turret garage door`});gtTurret(v,e,`Spawn ${j?'east':'west'} compound turret (ground level, behind a garage door)`);});
+
+/* high external stone walls: flush from the gatehouse to each external TC and round the back */
+const hexV=(x,pick)=>x.tris.flat().reduce((b,q)=>pick(q,b)?q:b);
+const XW=EXT.west,XE=EXT.east;
+const wBot=hexV(XW,(q,b)=>q[1]<b[1]-1e-6||(Math.abs(q[1]-b[1])<1e-6&&false)),wTop=hexV(XW,(q,b)=>q[1]>b[1]+1e-6);
+const eBot=hexV(XE,(q,b)=>q[1]<b[1]-1e-6),eTop=hexV(XE,(q,b)=>q[1]>b[1]+1e-6);
+const yF=gLine[0][1],yB=Math.max(...SP.flat().map(q=>q[1]))+1.8;
+const gW=gLine.slice().sort((a,b)=>a[0]-b[0])[0],gE=gLine.slice().sort((a,b)=>b[0]-a[0])[0];
+const RUNS=[[gW,[wBot[0],yF],wBot],[wTop,[wTop[0],yB],[eTop[0],yB],eTop],[eBot,[eBot[0],yF],gE]];
+const hw=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);const n=Math.max(1,Math.round(L));for(let j=0;j<n;j++){const p0=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],p1=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n];P.push({k:'hesw',e:[p0,p1],L:0,step:S,dep:true});}};
+SUB('Compound walls',38,[
+ 'High external stone walls close the compound. Start flush against the west corner of the gatehouse (where the 2 rooms meet) and run them straight west, then straight back to the bottom corner of the west external TC.',
+ 'From the top corner of the west external TC, run them back past the spawn, across the back and down to the top corner of the east external TC. Then from its bottom corner to the east corner of the gatehouse.',
+ 'Keep every wall flush with the next, no gaps. The gatehouse and the 2 external TCs are part of the wall line and sit lower than the walls, so nobody can climb them to get over.',
+ 'Every wall is inside the building privilege of the main TC or an external TC, so they do not decay.']);
+RUNS.forEach(r=>{for(let j=0;j<r.length-1;j++)hw(r[j],r[j+1]);});
 
 const KEEP_OUT=boundary(CORE9);
 
@@ -822,7 +880,7 @@ $('cutr').oninput=e=>{cut=+e.target.value;$('cutv').textContent=cutNames[cut];ap
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1);});
 const panes={tStep:'stepPane',tDoors:'doorPane',tAll:'allPane'};
 Object.keys(panes).forEach(id=>$(id).onclick=()=>{Object.entries(panes).forEach(([b,pn])=>{$(b).classList.toggle('on',b===id);$(pn).hidden=b!==id;});});
-{const v=window.__verify();$('vRes').innerHTML=(v.issues.length?`<b style="color:#ff5a4a">${v.issues.length} problems:</b> `+v.issues.join('; '):'<b style="color:#7fae5a">0 problems found.</b>')+` The base is ${v.buildings.length} separate buildings: the main base (${v.buildings[0]}), plus 2 external TCs behind their wide gaps.`;}
+{const v=window.__verify();$('vRes').innerHTML=(v.issues.length?`<b style="color:#ff5a4a">${v.issues.length} problems:</b> `+v.issues.join('; '):'<b style="color:#7fae5a">0 problems found.</b>')+` The base is ${v.buildings.length} separate buildings: the main base (${v.buildings[0]}), plus the gatehouse and 2 external TCs, each behind a wide gap.`;}
 $('aMats').innerHTML=matHTML(costOf(P.filter(p=>live(p,STEPS.length))));$('aPieces').innerHTML=rowsHTML(P.filter(p=>live(p,STEPS.length)));
 
 /* camera moves */

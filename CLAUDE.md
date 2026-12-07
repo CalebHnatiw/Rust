@@ -30,5 +30,18 @@ Read this before touching any build. These rules were settled while making Everf
 
 ## Builds so far
 - Everfrost: quad, open core, 4 walls to TC, 3 external TCs, combat spawns, turret nests, peek downs. 98 steps, about 140K frags and 90K stone. Based on the Limi Lab tutorial.
-- Keystone (`builds/keystone`): original design, not a copy of Everfrost. Its layout code is its own (square keep, `HC` honeycomb sides, `SP` combat spawn, `EXT` external TCs); only the engine (rendering, step UI, build check, costs) is shared with Everfrost. 29 steps, about 33K frags and 13K stone priced. Everfrost Lite (a cut down Everfrost) was dropped at Caleb's request: new builds should be original designs that use Everfrost as knowledge, not as a template to shrink.
+- Keystone (`builds/keystone`): original design, not a copy of Everfrost. Its layout code is its own (square keep, `HC` honeycomb sides, `SP` combat spawn, `EXT` external TCs, gatehouse, compound `RUNS`); only the engine (rendering, step UI, build check, costs) is shared with Everfrost. 38 steps, about 43K frags and 66K stone priced (the high stone walls are most of the stone). Everfrost Lite (a cut down Everfrost) was dropped at Caleb's request: new builds should be original designs that use Everfrost as knowledge, not as a template to shrink.
 - Costs on the home card are this model's own priced totals (Whole base tab), not a creator's estimate.
+
+## Peek downs (learned from tutorial transcripts: Cosmonatic Films' Javelin, Garrison and Raptor 2.0, Evil Wurst's Retaliator)
+- Every section of a base gets peek downs from its roof: the main roof, each wing or honeycomb deck, the combat spawn roof. Put one right above every door to the outside, so door campers are under you.
+- Standard pillbox peek: a triangle floor frame snapped onto the roof edge so it hangs over the side, upgraded to sheet metal (it takes rocket splash), with a floor grill to look straight down. Doorway and door on the edge you walk in from. Window frames with metal embrasures on its outside faces. A roof on top so nobody can shoot in from above.
+- Leave the edge open in the roof's low wall ring and build the peek there. Build any ladder hatch frames near a peek before the peek, or the peek clips into them.
+- Plug any cracks between peeks and walls (siren lights or barricades in game) and use sheet metal floors for stability.
+
+## Compounds (same sources plus Corrosion Hour's grub-proof compound guide, Rustafied, Falcon Rust and the Rust wiki)
+- High external stone walls (500 HP, need explosives) flush against each other with no gaps, ending flush on a gatehouse or external TC. Every wall must be inside some TC's building privilege or it decays, so anchor the wall line on external TCs.
+- External TCs sit in the wall line and stay lower than the high walls, so nobody can build twig off them to clear the wall. Metal barricades on external TC and gatehouse roofs so nobody can stand there.
+- Entrance is a gatehouse, not a bare gate: its own TC, airlock (outer double door, inner door), embrasure windows on the outside so you can see door campers, garage door to the yard.
+- At least 4 ground level turrets. Auto turrets scan a 180 degree arc facing the way they were placed, about 30 m. Keep them low, face them into the compound, put them behind garage doors you open with Rust+, and spread them so their arcs overlap at every corner. Turrets shoot through chainlink at full damage, players' bullets and melee do nothing through it.
+- Costs: high external stone wall is 4,000 stone (plus 1 sheet metal) for 3 per the Rust wiki, so price it at about 1,334 stone each. High external stone gate is 3,000 stone and 5 gears. Everfrost still prices high walls at the old 500 stone.
